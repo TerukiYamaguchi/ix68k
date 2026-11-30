@@ -271,14 +271,22 @@ static void gvram_apply_priority(const x68k_bus_t *bus, gvram_page_t out[4], int
  * の表示 可否を判定する（『Inside X68000』
  * 図31、3-5-2節、動作検証で確認）。 npages
  * は現在のグラフィック画面モードのページ数（1/2/4）。 1ページ:
- * bit3-0が全て0ならOFF（bit4は同一意味の冗長ビット） 2ページ:
+ * 512ドット系では bit3-0が全て0ならOFF。ただし1024ドットモード
+ * （ビデオコントローラ R0 の GrMM bit2=1）では bit4 (GxOn) が
+ * 表示有効ビットそのもので、bits3-0 は使われない（XEiJ
+ * VideoController.java のレジスタ説明による）。NetBSD の X サーバは
+ * このモードで R2=0x0010（bit4 のみ）を設定するため、bit4 を捨てると
+ * 画面全体が黒くなる。 2ページ:
  * page0=bit1-0、page1=bit3-2（各2bit、00=OFF、それ以外=ON） 4ページ: page N = bit
  * N（1bit、0=OFF、1=ON）
  */
 static int gvram_page_visible(const x68k_bus_t *bus, int npages, int page_idx) {
     uint8_t gs = bus->crtc_regs[0x2601] & 0x0Fu;
-    if (npages == 1)
+    if (npages == 1) {
+        if (x68k_bus_is_gvram_1024dot(bus))
+            return (bus->crtc_regs[0x2601] & 0x10u) != 0;
         return gs != 0;
+    }
     if (npages == 2)
         return page_idx == 0 ? ((gs & 0x03u) != 0) : ((gs & 0x0Cu) != 0);
     return (gs & (1u << page_idx)) != 0;
