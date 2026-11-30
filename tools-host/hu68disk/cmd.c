@@ -1,5 +1,5 @@
 /*
- * cmd.c - サブコマンド（list / copy / del / extract / mkdir / rmdir / mkfs）
+ * cmd.c - サブコマンド（list / copy / del / extract / mkdir / rmdir / attr / mkfs）
  */
 #include "hu68disk.h"
 #include "scsi_ipl_data.h"
@@ -16,7 +16,110 @@ static void name_for_display(const char *sjis, char *out, size_t outsz) {
         snprintf(out, outsz, "%s", sjis);
 }
 
-int cmd_list(image_t *im, const char *path) {
+/* 属性バイトを "ADVSHR" の順に 1 文字ずつ（立っていないビットは '-'）表す */
+#define ATTR_TEXT_LEN 6
+static void attr_text(uint8_t attr, char out[ATTR_TEXT_LEN + 1]) {
+    static const struct {
+        uint8_t bit;
+        char ch;
+    } bits[ATTR_TEXT_LEN] = {{ATTR_ARCHIVE, 'A'}, {ATTR_DIR, 'D'},    {ATTR_VOLUME, 'V'},
+                             {ATTR_SYSTEM, 'S'},  {ATTR_HIDDEN, 'H'}, {ATTR_READONLY, 'R'}};
+    for (int i = 0; i < ATTR_TEXT_LEN; i++)
+        out[i] = (attr & bits[i].bit) ? bits[i].ch : '-';
+    out[ATTR_TEXT_LEN] = 0;
+}
+
+/* ボリュームラベル項目の 11 バイト（名前+拡張子を地続きで使う）を末尾の空白を除いて取り出す */
+static void volume_label_sjis(const uint8_t *e, char out[VOLUME_LABEL_LEN + 1]) {
+    memcpy(out, e + DE_NAME, VOLUME_LABEL_LEN);
+    out[VOLUME_LABEL_LEN] = 0;
+    for (int j = VOLUME_LABEL_LEN - 1; j >= 0 && out[j] == ' '; j--)
+        out[j] = 0;
+}
+
+/* JSON の文字列リテラルとして出力する（UTF-8 はそのまま、制御文字と " \ はエスケープ） */
+static void json_string(const char *s) {
+    putchar('"');
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
+        if (*p == '"' || *p == '\\')
+            printf("\\%c", *p);
+        else if (*p < 0x20)
+            printf("\\u%04x", *p);
+        else
+            putchar(*p);
+    }
+    putchar('"');
+}
+
+/* list の 1 項目を出力する。戻り値はファイル（ディレクトリ・ラベル以外）なら 1。 */
+static int list_entry(const uint8_t *e, list_format_t format, int first) {
+    uint8_t attr = e[DE_ATTR];
+    char sjis[NAMEBUF], name[160];
+    int name_ok;
+    if ((attr & ATTR_VOLUME) && format != LIST_PLAIN)
+        volume_label_sjis(e, sjis);
+    else
+        decode_name(e, sjis);
+    name_ok = sjis_to_utf8(sjis, strlen(sjis), name, sizeof(name)) >= 0;
+    if (!name_ok)
+        snprintf(name, sizeof(name), "%s", sjis);
+    int is_file = !(attr & (ATTR_VOLUME | ATTR_DIR));
+    uint16_t fdate = rd16(e + DE_DATE), ftime = rd16(e + DE_TIME);
+    uint32_t cluster = rd16(e + DE_CLUSTER), size = rd32(e + DE_SIZE);
+    char atext[ATTR_TEXT_LEN + 1], when[FAT_DATETIME_BUF];
+    attr_text(attr, atext);
+    if (fdate)
+        format_fat_datetime(fdate, ftime, when, sizeof(when));
+    else
+        snprintf(when, sizeof(when), "-");
+
+    if (format == LIST_JSON) {
+        printf("%s\n    {\"name\": ", first ? "" : ",");
+        if (name_ok)
+            json_string(name);
+        else
+            printf("null");
+        printf(", \"name_sjis\": \"");
+        for (const unsigned char *p = (const unsigned char *)sjis; *p; p++)
+            printf("%02X", *p);
+        printf("\", \"attr\": %u, \"attr_text\": \"%s\", \"date\": %u, \"time\": %u, "
+               "\"datetime\": ",
+               attr, atext, fdate, ftime);
+        if (fdate)
+            json_string(when);
+        else
+            printf("null");
+        printf(", \"cluster\": %u, \"size\": %u}", cluster, size);
+        return is_file;
+    }
+    if (format == LIST_LONG) {
+        printf("  %s  0x%02X  %-19s  0x%04X  0x%04X  %7u  %10u  %s\n", atext, attr, when, fdate,
+               ftime, cluster, size, name);
+        return is_file;
+    }
+    if (attr & ATTR_VOLUME) {
+        printf("  %-21s  <volume>\n", name);
+        return 0;
+    }
+    char tags[8];
+    int t = 0;
+    if (attr & ATTR_DIR)
+        tags[t++] = 'D';
+    if (attr & ATTR_READONLY)
+        tags[t++] = 'R';
+    if (attr & ATTR_HIDDEN)
+        tags[t++] = 'H';
+    if (attr & ATTR_SYSTEM)
+        tags[t++] = 'S';
+    tags[t] = 0;
+    if (attr & ATTR_DIR)
+        printf("  %-21s  %10s  %s\n", name, "<dir>", tags);
+    else
+        printf("  %-21s  %10u  %s\n", name, size, tags);
+    return is_file;
+}
+
+int cmd_list(image_t *im, const char *path, list_format_t format) {
     dir_t d;
     char psjis[512];
     if (path) {
@@ -31,11 +134,23 @@ int cmd_list(image_t *im, const char *path) {
         return -1;
     }
 
-    printf("Volume: %s%s%s  (%s, %u sectors, %u-byte cluster, FAT%d)\n", im->path,
-           path ? " : " : "", path ? path : "", im->fat_bits == 12 ? "2HD/FAT12" : "HD/FAT16",
-           im->total_sectors, im->cluster_bytes, im->fat_bits);
+    if (format == LIST_JSON) {
+        printf("{\"image\": ");
+        json_string(im->path);
+        printf(", \"path\": ");
+        json_string(path ? path : "/");
+        printf(", \"fat_bits\": %d, \"entries\": [", im->fat_bits);
+    } else {
+        printf("Volume: %s%s%s  (%s, %u sectors, %u-byte cluster, FAT%d)\n", im->path,
+               path ? " : " : "", path ? path : "",
+               im->fat_bits == 12 ? "2HD/FAT12" : "HD/FAT16", im->total_sectors,
+               im->cluster_bytes, im->fat_bits);
+        if (format == LIST_LONG)
+            printf("  ATTR    RAW   DATETIME             DATE    TIME    CLUSTER        SIZE  "
+                   "NAME\n");
+    }
 
-    int files = 0;
+    int files = 0, listed = 0;
     uint32_t used = 0;
     /* 列挙は手書きで（root/サブ 両対応） */
     uint32_t per = im->cluster_bytes / DE_SIZE_B;
@@ -60,46 +175,54 @@ int cmd_list(image_t *im, const char *path) {
             break;
         if (e[DE_NAME] == 0xE5)
             continue;
-        uint8_t attr = e[DE_ATTR];
-        if (attr == ATTR_LFN)
+        if (e[DE_ATTR] == ATTR_LFN)
             continue; /* VFAT 断片は無視 */
         char sjis[NAMEBUF];
         decode_name(e, sjis);
         if (strcmp(sjis, ".") == 0 || strcmp(sjis, "..") == 0)
             continue;
-        char name[160];
-        name_for_display(sjis, name, sizeof(name));
-        if (attr & ATTR_VOLUME) {
-            printf("  %-21s  <volume>\n", name);
-            continue;
-        }
-        char tags[8];
-        int t = 0;
-        if (attr & ATTR_DIR)
-            tags[t++] = 'D';
-        if (attr & ATTR_READONLY)
-            tags[t++] = 'R';
-        if (attr & ATTR_HIDDEN)
-            tags[t++] = 'H';
-        if (attr & ATTR_SYSTEM)
-            tags[t++] = 'S';
-        tags[t] = 0;
-        if (attr & ATTR_DIR)
-            printf("  %-21s  %10s  %s\n", name, "<dir>", tags);
-        else {
-            uint32_t sz = rd32(e + DE_SIZE);
-            printf("  %-21s  %10u  %s\n", name, sz, tags);
-            used += sz;
+        if (list_entry(e, format, listed == 0)) {
+            used += rd32(e + DE_SIZE);
             files++;
         }
+        listed++;
     }
-    printf("  %d file(s), %u bytes\n", files, used);
+    if (format == LIST_JSON)
+        printf("%s]}\n", listed ? "\n  " : "");
+    else
+        printf("  %d file(s), %u bytes\n", files, used);
     return 0;
+}
+
+/* time_t（現地時刻として解釈）から項目に書く日時を作る */
+static fat_stamp_t stamp_from_time(time_t t) {
+    fat_stamp_t st;
+    fat_datetime(t, &st.date, &st.time);
+    return st;
+}
+
+/* 名前の ASCII 小文字（SJIS の 2 バイト文字は除く）の数を数え、upper なら大文字に変える */
+static int ascii_lower_count(char *name, int upper) {
+    int n = 0;
+    for (size_t i = 0; name[i];) {
+        unsigned char c = (unsigned char)name[i];
+        if (is_sjis_lead(c) && name[i + 1]) {
+            i += 2;
+            continue;
+        }
+        if (c >= 'a' && c <= 'z') {
+            n++;
+            if (upper)
+                name[i] = (char)(c - 'a' + 'A');
+        }
+        i++;
+    }
+    return n;
 }
 
 /* 親ディレクトリ d に base.ext のファイルエントリを作成（上書き対応） */
 static int put_file(image_t *im, const dir_t *d, const char *base, const char *ext,
-                    const uint8_t *data, size_t size, time_t mtime, uint8_t attr) {
+                    const uint8_t *data, size_t size, const fat_stamp_t *stamp, uint8_t attr) {
     char nm[NAMEBUF];
     if (ext[0])
         snprintf(nm, sizeof(nm), "%s.%s", base, ext);
@@ -127,10 +250,8 @@ static int put_file(image_t *im, const dir_t *d, const char *base, const char *e
     memset(slot, 0, DE_SIZE_B);
     encode_name(slot, base, ext);
     slot[DE_ATTR] = attr;
-    uint16_t fdate, ftime;
-    fat_datetime(mtime, &fdate, &ftime);
-    wr16(slot + DE_TIME, ftime);
-    wr16(slot + DE_DATE, fdate);
+    wr16(slot + DE_TIME, stamp->time);
+    wr16(slot + DE_DATE, stamp->date);
     wr16(slot + DE_CLUSTER, (uint16_t)first);
     wr32(slot + DE_SIZE, (uint32_t)size);
     return 0;
@@ -146,7 +267,8 @@ static const char *host_basename(const char *p) {
     return b ? b + 1 : p;
 }
 
-int cmd_copy(image_t *im, const char *hostpath, const char *destpath) {
+int cmd_copy(image_t *im, const char *hostpath, const char *destpath, const fat_stamp_t *stamp,
+             int upper) {
     FILE *hf = hu_fopen(hostpath, "rb");
     if (!hf) {
         fprintf(stderr, "error: cannot open '%s'\n", hostpath);
@@ -197,13 +319,22 @@ int cmd_copy(image_t *im, const char *hostpath, const char *destpath) {
         snprintf(namesjis, sizeof(namesjis), "%s", leaf);
     }
 
+    if (ascii_lower_count(namesjis, upper) && !upper) {
+        char shown[160];
+        name_for_display(namesjis, shown, sizeof(shown));
+        fprintf(stderr,
+                "warning: 名前 '%s' に小文字が含まれます。項目には小文字のまま書きます"
+                "（--upper で大文字に変えられます）\n",
+                shown);
+    }
     char base[NAME_MAX_BASE + 1], ext[NAME_MAX_EXT + 1];
     if (split_name(namesjis, base, ext)) {
         free(fdata);
         return -1;
     }
 
-    int rc = put_file(im, &destdir, base, ext, fdata, (size_t)fsz, mtime, ATTR_ARCHIVE);
+    fat_stamp_t st = stamp ? *stamp : stamp_from_time(mtime);
+    int rc = put_file(im, &destdir, base, ext, fdata, (size_t)fsz, &st, ATTR_ARCHIVE);
     free(fdata);
     if (rc)
         return -1;
@@ -285,7 +416,7 @@ int cmd_extract(image_t *im, const char *path, const char *hostout) {
 /* parent の下に base.ext のサブディレクトリを新規作成する（"." ".." エントリも設定）。
  * cmd_mkdir と cmd_copyall（宛先ツリーの再帰的なディレクトリ作成）の共通処理。 */
 static int create_subdir(image_t *im, const dir_t *parent, const char *base, const char *ext,
-                         time_t mtime, dir_t *out) {
+                         const fat_stamp_t *stamp, dir_t *out) {
     uint32_t nc = fat_find_free(im, 2);
     if (!nc) {
         fprintf(stderr, "error: 空き容量が足りません\n");
@@ -294,8 +425,7 @@ static int create_subdir(image_t *im, const dir_t *parent, const char *base, con
     fat_set(im, nc, fat_eoc(im));
     uint8_t *dc = cluster_ptr(im, nc);
     memset(dc, 0, im->cluster_bytes);
-    uint16_t fdate, ftime;
-    fat_datetime(mtime, &fdate, &ftime);
+    uint16_t fdate = stamp->date, ftime = stamp->time;
     /* "." エントリ（自分） */
     memset(dc + DE_NAME, ' ', 11);
     dc[DE_NAME] = '.';
@@ -329,7 +459,7 @@ static int create_subdir(image_t *im, const dir_t *parent, const char *base, con
     return 0;
 }
 
-int cmd_mkdir(image_t *im, const char *path) {
+int cmd_mkdir(image_t *im, const char *path, const fat_stamp_t *stamp) {
     char psjis[512];
     if (utf8_to_sjis(path, psjis, sizeof(psjis)) < 0) {
         fprintf(stderr, "error: 変換失敗\n");
@@ -348,7 +478,8 @@ int cmd_mkdir(image_t *im, const char *path) {
         return -1;
 
     dir_t created;
-    if (create_subdir(im, &parent, base, ext, time(NULL), &created))
+    fat_stamp_t st = stamp ? *stamp : stamp_from_time(time(NULL));
+    if (create_subdir(im, &parent, base, ext, &st, &created))
         return -1;
     if (image_writeback(im))
         return -1;
@@ -377,7 +508,8 @@ static int ensure_dir_path(image_t *im, const char *path_sjis, dir_t *out) {
         if (split_name(comps[i], base, ext))
             return -1;
         dir_t nd;
-        if (create_subdir(im, &d, base, ext, time(NULL), &nd))
+        fat_stamp_t st = stamp_from_time(time(NULL));
+        if (create_subdir(im, &d, base, ext, &st, &nd))
             return -1;
         d = nd;
     }
@@ -425,7 +557,11 @@ static int copy_tree(image_t *src, const dir_t *sdir, image_t *dst, const dir_t 
             fprintf(stderr, "error: コピー元の名前 '%s' を解釈できません\n", nm);
             return -1;
         }
-        time_t mtime = fat_datetime_to_unix(rd16(e + DE_DATE), rd16(e + DE_TIME));
+        /* コピー元の日時の欄をそのまま引き継ぐ（time_t を経由しないので TZ に依らない）。
+         * 日時が未設定（日付 0）の項目だけは現在時刻にする。 */
+        fat_stamp_t st = {rd16(e + DE_DATE), rd16(e + DE_TIME)};
+        if (!st.date)
+            st = stamp_from_time(time(NULL));
 
         if (attr & ATTR_DIR) {
             dir_t src_sub;
@@ -434,7 +570,7 @@ static int copy_tree(image_t *src, const dir_t *sdir, image_t *dst, const dir_t 
             dir_t dst_sub;
             if (existing) {
                 dir_from_cluster(rd16(existing + DE_CLUSTER), &dst_sub);
-            } else if (create_subdir(dst, ddir, base, ext, mtime, &dst_sub)) {
+            } else if (create_subdir(dst, ddir, base, ext, &st, &dst_sub)) {
                 return -1;
             }
             if (n_dirs)
@@ -449,7 +585,7 @@ static int copy_tree(image_t *src, const dir_t *sdir, image_t *dst, const dir_t 
                 fprintf(stderr, "error: 読み出し失敗: %s\n", nm);
                 return -1;
             }
-            int rc = put_file(dst, ddir, base, ext, buf, size, mtime, attr);
+            int rc = put_file(dst, ddir, base, ext, buf, size, &st, attr);
             free(buf);
             if (rc)
                 return -1;
@@ -539,6 +675,96 @@ int cmd_rmdir(image_t *im, const char *path) {
     if (image_writeback(im))
         return -1;
     printf("rmdir: %s\n", path);
+    return 0;
+}
+
+/* attr の指定 "+rhs" / "-a" などを、立てるビットと落とすビットに変える。
+ * ディレクトリ・ボリュームのビットは項目の種類そのものなので変えられない。 */
+static int attr_spec_bit(char c, uint8_t *bit) {
+    switch (c) {
+    case 'r':
+    case 'R':
+        *bit = ATTR_READONLY;
+        return 0;
+    case 'h':
+    case 'H':
+        *bit = ATTR_HIDDEN;
+        return 0;
+    case 's':
+    case 'S':
+        *bit = ATTR_SYSTEM;
+        return 0;
+    case 'a':
+    case 'A':
+        *bit = ATTR_ARCHIVE;
+        return 0;
+    default:
+        return -1;
+    }
+}
+
+int cmd_attr(image_t *im, const char *path, const char *const *specs, int nspecs) {
+    uint8_t set = 0, clear = 0;
+    for (int i = 0; i < nspecs; i++) {
+        const char *sp = specs[i];
+        if ((sp[0] != '+' && sp[0] != '-') || !sp[1]) {
+            fprintf(stderr, "error: 属性の指定 '%s' は +rhsa / -rhsa の形にしてください\n", sp);
+            return -1;
+        }
+        for (const char *c = sp + 1; *c; c++) {
+            uint8_t bit;
+            if (attr_spec_bit(*c, &bit)) {
+                fprintf(stderr, "error: 属性 '%c' は変えられません（r h s a のみ）\n", *c);
+                return -1;
+            }
+            if (sp[0] == '+')
+                set |= bit;
+            else
+                clear |= bit;
+        }
+    }
+    if (set & clear) {
+        fprintf(stderr, "error: 同じ属性を立てて落とす指定は矛盾します\n");
+        return -1;
+    }
+    char psjis[512];
+    if (utf8_to_sjis(path, psjis, sizeof(psjis)) < 0) {
+        fprintf(stderr, "error: 変換失敗\n");
+        return -1;
+    }
+    dir_t parent;
+    char leaf[64];
+    if (resolve_parent(im, psjis, &parent, leaf, sizeof(leaf)))
+        return -1;
+    uint8_t *e = dir_find(im, &parent, leaf, -1);
+    if (!e) {
+        fprintf(stderr, "error: '%s' が見つかりません\n", path);
+        return -1;
+    }
+    if (nspecs) {
+        e[DE_ATTR] = (uint8_t)((e[DE_ATTR] | set) & ~clear);
+        if (image_writeback(im))
+            return -1;
+    }
+    char atext[ATTR_TEXT_LEN + 1];
+    attr_text(e[DE_ATTR], atext);
+    printf("attr: %s %s (0x%02X)\n", path, atext, e[DE_ATTR]);
+    return 0;
+}
+
+/* ルートディレクトリの先頭項目にボリュームラベルを書く（UTF-8 → SJIS、11 バイトまで） */
+static int write_volume_label(uint8_t *root, const char *label) {
+    char lsjis[64];
+    if (utf8_to_sjis(label, lsjis, sizeof(lsjis)) < 0) {
+        fprintf(stderr, "error: ラベルの文字コード変換に失敗しました\n");
+        return -1;
+    }
+    memset(root, ' ', VOLUME_LABEL_LEN);
+    size_t llen = strlen(lsjis);
+    if (llen > VOLUME_LABEL_LEN)
+        llen = VOLUME_LABEL_LEN;
+    memcpy(root, lsjis, llen);
+    root[DE_ATTR] = ATTR_VOLUME;
     return 0;
 }
 
@@ -682,20 +908,11 @@ static uint8_t *make_scsi_single_format(uint32_t size_mb, const char *label, int
 
     /* ボリュームラベル（任意、§5.5） */
     if (label && label[0]) {
-        char lsjis[64];
-        if (utf8_to_sjis(label, lsjis, sizeof(lsjis)) < 0) {
-            fprintf(stderr, "error: ラベルの文字コード変換に失敗しました\n");
+        uint32_t root_start_sector = reserved + fat_sectors * nfats;
+        if (write_volume_label(pb + (size_t)root_start_sector * bps, label)) {
             free(d);
             return NULL;
         }
-        uint32_t root_start_sector = reserved + fat_sectors * nfats;
-        uint8_t *root = pb + (size_t)root_start_sector * bps;
-        memset(root, ' ', 11);
-        size_t llen = strlen(lsjis);
-        if (llen > 11)
-            llen = 11;
-        memcpy(root, lsjis, llen);
-        root[DE_ATTR] = ATTR_VOLUME;
     }
 
     *out_size = size;
@@ -919,10 +1136,6 @@ int cmd_mkfs(const char *path, const char *type, int force, int size_mb, const c
         return -1;
     }
     int is_scsi = type && strcmp(type, "scsi") == 0;
-    if (!is_scsi && label) {
-        fprintf(stderr, "error: --label は --type scsi のみ対応\n");
-        return -1;
-    }
     if (!is_scsi && removable) {
         fprintf(stderr, "error: --removable は --type scsi のみ対応\n");
         return -1;
@@ -1012,6 +1225,11 @@ int cmd_mkfs(const char *path, const char *type, int force, int size_mb, const c
             f[0] = 0xFE;
             f[1] = 0xFF;
             f[2] = 0xFF;
+        }
+        if (label && label[0] &&
+            write_volume_label(d + (size_t)(reserved + nfats * spf) * bps, label)) {
+            free(d);
+            return -1;
         }
         report_sectors = total;
         file_size = size;

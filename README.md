@@ -21,7 +21,7 @@ ix68kは、X68000ソフトウェアを動かすだけでなく、X68000向けソ
 - ホスト上の`m68k-xelf-gcc`と`elf2x68k`で`.X`形式の実行ファイルをクロスビルドできます（[クロスビルド](docs/x68k-usage/development/cross_build.md)）。X68000上のGCC.Xでのネイティブビルドにも対応しています（[ネイティブビルド](docs/x68k-usage/development/native_build.md)）。
 - `HOSTDRV.SYS`により、ホスト側の作業ディレクトリをHuman68k側のドライブとして共有できます。MCPからは、稼働中のエミュレータとホストの間でファイルを1本ずつ転送するHOSTFILEも使えます（[ホストとゲストのファイル転送](docs/x68k-usage/guide/file_transfer.md)）。
 - ディスクイメージを操作（フォーマット、ホスト側からのファイルの読み書き、fsck）する hu68disk を同梱しています。
-  XDF／HDSイメージに対して、`list`・`copy`・`del`・`extract`・`mkdir`・`rmdir`・`mkfs`・`fsck`をコマンドラインから実行できます（[hu68disk](tools-host/hu68disk/README.md)）。
+  XDF／HDSイメージに対して、`list`・`copy`・`del`・`extract`・`mkdir`・`rmdir`・`attr`・`mkfs`・`fsck`をコマンドラインから実行できます（[hu68disk](tools-host/hu68disk/README.md)）。
 - エージェントから操作できるテキストエディタGhostED（GED.X）を同梱しています。
 - **強力なデバッグ機能**: ブレークポイント、値変化ウォッチポイント、例外ブレーク、ステップ実行をサポートしています。
 - プログラムカウンタの履歴をリングバッファに記録するPCRING、汎用レジスタの履歴を記録するREGRING、例外の履歴を記録するFAULTRINGがあります。

@@ -38,12 +38,13 @@ OS 依存の処理は `compat.h` / `compat.c` に集約している。
 ## 使い方
 
 ```sh
-hu68disk list    <image> [path]
-hu68disk copy    <image> <hostfile> <destpath>
+hu68disk list    <image> [-l|--json] [path]
+hu68disk copy    <image> [--time "YYYY-MM-DD HH:MM:SS"] [--upper] <hostfile> <destpath>
 hu68disk del     <image> <path>
 hu68disk extract <image> <path> <hostfile>
-hu68disk mkdir   <image> <path>
+hu68disk mkdir   <image> [--time "YYYY-MM-DD HH:MM:SS"] <path>
 hu68disk rmdir   <image> <path>
+hu68disk attr    <image> <path> [+rhsa|-rhsa]...
 hu68disk partitions <image> [--all]
 hu68disk copyall <src-image> <src-path> <dst-image> <dst-path> [--src-part N] [--dst-part N]
 hu68disk mkfs    <image> [--type 2hd|scsi] [--size NN] [--label 名前] [--volume NN[:名前]]... [--removable] [--no-partition] [--force]
@@ -55,6 +56,7 @@ hu68disk fsck    <image> [--fix] [--verbose] [--yes] [--no-backup]              
 
 ```sh
 hu68disk mkfs    new.xdf                       # 空の 2HD イメージを作成
+hu68disk mkfs    new.xdf --label WORK          # 2HD もラベル付きで作れる
 hu68disk mkfs    new.hds --type scsi           # 空の SCSI HDD（既定10MB、XEiJ 互換）
 hu68disk mkfs    new.hds --type scsi --size 20 --label MYDISK  # 20MB・ラベル付き
 hu68disk mkfs    multi.hds --type scsi --size 100 --volume 40:SYSTEM --volume 60:DATA
@@ -81,6 +83,46 @@ hu68disk fsck    work.xdf --fix --yes          # 確認なしで修復（スク�
   basename を使う。`/DIR/NAME.EXT` を指定すればリネームして格納。同名があれば上書き。
 - 名前の長さ制限は **バイト数**（名前部 18B＝全角 9 文字、拡張子 3B）。超過や
   不正文字（制御文字・`: ? *`）はエラー。
+- 名前に英小文字が含まれると、`copy` は警告を出して項目に小文字のまま書く
+  （`copy work.xdf a.dat /` なら項目は `a       dat`）。`--upper` を付けると英小文字を
+  大文字に変えて書く（全角文字は変えない）。
+
+### 決まった日時・属性でイメージを作る（テスト用）
+
+```sh
+hu68disk mkfs  t.xdf --label TESTDISK --force
+hu68disk copy  t.xdf --time "2026-11-30 12:34:56" --upper a.dat /
+hu68disk mkdir t.xdf --time "2026-11-30 12:34:56" /SUB
+hu68disk attr  t.xdf /A.DAT +hs +r -a          # 属性を立てる・落とす
+hu68disk attr  t.xdf /A.DAT                    # 今の属性を表示するだけ
+hu68disk list  t.xdf -l                        # 日時・属性・最初のクラスタ・長さ
+hu68disk list  t.xdf --json /SUB               # 同じ内容を JSON で
+```
+
+- `--time` は FAT の日付・時刻の欄へそのまま書く。`TZ` に依らないので、同じ手順で
+  作ったイメージはバイト単位で同じになる。形は `YYYY-MM-DD HH:MM:SS` だけ受け付け、
+  年は 1980〜2107。FAT の時刻は 2 秒単位なので、奇数の秒は丸めずエラーにする。
+  `--time` が無いときは、`copy` はホストのファイルの更新日時を、`mkdir` は今の時刻を、
+  それぞれ現地時刻で書く（従来どおり）。
+- `attr` で変えられるのは `r`（読み出し専用）`h`（隠し）`s`（システム）`a`（アーカイブ）。
+  ディレクトリとボリュームの印は項目の種類そのものなので変えられない。
+  `+hs +r -a` のように並べられる。同じ属性を立てて落とす指定はエラー。
+- `list -l` の列:
+
+  ```
+  ATTR    RAW   DATETIME             DATE    TIME    CLUSTER        SIZE  NAME
+  --V---  0x08  -                    0x0000  0x0000        0           0  TESTDISK
+  ---SHR  0x07  2026-11-30 12:34:56  0x5D7E  0x645C        2           6  A.DAT
+  -D----  0x10  2026-11-30 12:34:56  0x5D7E  0x645C        3           0  SUB
+  ```
+
+  `ATTR` は属性のビットを `A D V S H R` の順に並べたもの（立っていないビットは `-`）、
+  `RAW` は属性バイトの値。`DATE` / `TIME` は日時の欄の生の値で、`DATETIME` はそれを
+  読める形にしたもの（日付が 0 なら `-`）。`CLUSTER` は最初のクラスタ、`SIZE` は
+  項目に書かれた長さ。ボリュームラベルは 11 バイトをそのまま 1 つの名前として表示する。
+- `list --json` は `{"image", "path", "fat_bits", "entries": [...]}` を出す。各項目は
+  `name`（UTF-8。変換できなければ `null`）、`name_sjis`（SJIS のバイト列を 16 進で）、
+  `attr`・`attr_text`・`date`・`time`・`datetime`（日付が 0 なら `null`）・`cluster`・`size`。
 
 ### SCSI HDD の複数パーティション
 
@@ -329,6 +371,7 @@ SCSIの`Read(6)`コマンドはLBAが21bit固定（`src/peripheral/scsi.c`）の
 | SCSI HDD (.HDS) イメージ（XEiJ 互換） | ✅ Phase 3 |
 | FAT16（HD, BE エンディアン） | ✅ Phase 3 |
 | mkfs --type scsi（--size・--label） | ✅ Phase 3 |
+| copy / mkdir --time・list -l / --json・attr・2HD の --label・copy --upper | ✅ Issue #4 |
 | mkfs --type scsi --removable（MO相当、reset無しホットスワップ） | ✅ Issue #38 |
 | mkfs --type scsi --no-partition（領域未確保の空HDS、他OS用） | ✅ |
 | fsck / check（整合性検査・修復） | ✅ |

@@ -36,3 +36,4 @@ install: hu68disk
 test: hu68disk
 	sh tests/test_multi_partition.sh ./hu68disk
 	sh tests/test_empty_file.sh ./hu68disk
+	sh tests/test_metadata.sh ./hu68disk

@@ -13,16 +13,16 @@
 #include <string.h>
 #include <sys/types.h>
 typedef int64_t hu_off_t;
-#define hu_fseek      _fseeki64
-#define hu_ftell      _ftelli64
-#define strcasecmp    _stricmp
-#define strncasecmp   _strnicmp
+#define hu_fseek    _fseeki64
+#define hu_ftell    _ftelli64
+#define strcasecmp  _stricmp
+#define strncasecmp _strnicmp
 #else
 #include <strings.h>
 #include <sys/types.h>
 typedef off_t hu_off_t;
-#define hu_fseek      fseeko
-#define hu_ftell      ftello
+#define hu_fseek fseeko
+#define hu_ftell ftello
 #endif
 
 /* ホストパス(UTF-8)でファイルを開く。 */

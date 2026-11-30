@@ -158,6 +158,45 @@ void fat_datetime(time_t t, uint16_t *fdate, uint16_t *ftime) {
     *ftime = (uint16_t)((lt.tm_hour << 11) | (lt.tm_min << 5) | (lt.tm_sec / 2));
 }
 
+/* "YYYY-MM-DD HH:MM:SS" を FAT の日付・時刻の欄の値へ直接変換する（time_t と TZ を
+ * 経由しない）。FAT の秒は 2 秒単位なので奇数秒は丸めずに拒否する。0=OK,-1=不正。 */
+int parse_fat_datetime(const char *s, uint16_t *fdate, uint16_t *ftime) {
+    static const int days_in_month[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    int year, mon, day, hour, min, sec, consumed = -1;
+    if (sscanf(s, "%4d-%2d-%2d %2d:%2d:%2d%n", &year, &mon, &day, &hour, &min, &sec,
+               &consumed) != 6 ||
+        consumed < 0 || s[consumed] != 0 || strlen(s) != FAT_DATETIME_TEXT_LEN) {
+        fprintf(stderr, "error: 日時 '%s' は \"YYYY-MM-DD HH:MM:SS\" の形で指定してください\n",
+                s);
+        return -1;
+    }
+    if (year < FAT_YEAR_MIN || year > FAT_YEAR_MAX) {
+        fprintf(stderr, "error: 年は %d〜%d にしてください\n", FAT_YEAR_MIN, FAT_YEAR_MAX);
+        return -1;
+    }
+    int leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    int mdays = (mon >= 1 && mon <= 12) ? days_in_month[mon - 1] + (mon == 2 && leap) : 0;
+    if (day < 1 || day > mdays || hour > 23 || min > 59 || sec > 59 || hour < 0 || min < 0 ||
+        sec < 0) {
+        fprintf(stderr, "error: 日時 '%s' は存在しない日付・時刻です\n", s);
+        return -1;
+    }
+    if (sec % 2) {
+        fprintf(stderr, "error: FAT の時刻は 2 秒単位です。秒は偶数にしてください\n");
+        return -1;
+    }
+    *fdate = (uint16_t)(((year - FAT_YEAR_MIN) << 9) | (mon << 5) | day);
+    *ftime = (uint16_t)((hour << 11) | (min << 5) | (sec / 2));
+    return 0;
+}
+
+/* FAT の日付・時刻の欄を "YYYY-MM-DD HH:MM:SS" に整形する（値の妥当性は問わない）。 */
+void format_fat_datetime(uint16_t fdate, uint16_t ftime, char *out, size_t outsz) {
+    snprintf(out, outsz, "%04d-%02d-%02d %02d:%02d:%02d", ((fdate >> 9) & 0x7F) + FAT_YEAR_MIN,
+             (fdate >> 5) & 0x0F, fdate & 0x1F, (ftime >> 11) & 0x1F, (ftime >> 5) & 0x3F,
+             (ftime & 0x1F) * 2);
+}
+
 /* fat_datetime() の逆変換（copyall でコピー元の日時をそのまま引き継ぐために使う）。
  * fdate==0（日時未設定）は現在時刻にフォールバックする。 */
 time_t fat_datetime_to_unix(uint16_t fdate, uint16_t ftime) {

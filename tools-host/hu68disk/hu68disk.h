@@ -37,6 +37,23 @@
 #define ATTR_ARCHIVE  0x20
 #define ATTR_LFN      0x0F /* VFAT ロングファイル名（Human68k では異物） */
 
+#define VOLUME_LABEL_LEN 11 /* ボリュームラベル = 名前 8B + 拡張子 3B を地続きで使う */
+
+/* ---- FAT 日時 ---- */
+#define FAT_YEAR_MIN          1980 /* 日付の年 7 ビット = 1980〜2107 */
+#define FAT_YEAR_MAX          2107
+#define FAT_DATETIME_TEXT_LEN 19 /* "YYYY-MM-DD HH:MM:SS" */
+#define FAT_DATETIME_BUF      32
+
+/* copy / mkdir で項目に書く日時（FAT の欄の値そのもの）。NULL なら既定の日時。 */
+typedef struct {
+    uint16_t date;
+    uint16_t time;
+} fat_stamp_t;
+
+/* list の出力形式 */
+typedef enum { LIST_PLAIN, LIST_LONG, LIST_JSON } list_format_t;
+
 #define NAME_MAX_BASE 18 /* 名前部（8 + 10）バイト */
 #define NAME_MAX_EXT  3
 #define NAMEBUF       64 /* 復元名の作業バッファ */
@@ -182,6 +199,8 @@ void decode_name(const uint8_t *e, char *out);
 int name_ieq(const char *a, const char *b);
 void fat_datetime(time_t t, uint16_t *fdate, uint16_t *ftime);
 time_t fat_datetime_to_unix(uint16_t fdate, uint16_t ftime);
+int parse_fat_datetime(const char *s, uint16_t *fdate, uint16_t *ftime);
+void format_fat_datetime(uint16_t fdate, uint16_t ftime, char *out, size_t outsz);
 void dir_from_cluster(uint32_t cl, dir_t *out);
 uint8_t *dir_scan(image_t *im, const dir_t *d, int (*cb)(uint8_t *e, void *ctx), void *ctx);
 uint8_t *dir_alloc_slot(image_t *im, const dir_t *d);
@@ -192,11 +211,13 @@ int resolve_dir(image_t *im, const char *path, dir_t *out);
 int resolve_parent(image_t *im, const char *path, dir_t *parent, char *leaf, size_t leafsz);
 
 /* ---- cmd.c ---- */
-int cmd_list(image_t *im, const char *path);
-int cmd_copy(image_t *im, const char *hostpath, const char *destpath);
+int cmd_list(image_t *im, const char *path, list_format_t format);
+int cmd_copy(image_t *im, const char *hostpath, const char *destpath, const fat_stamp_t *stamp,
+             int upper);
 int cmd_del(image_t *im, const char *path);
 int cmd_extract(image_t *im, const char *path, const char *hostout);
-int cmd_mkdir(image_t *im, const char *path);
+int cmd_mkdir(image_t *im, const char *path, const fat_stamp_t *stamp);
+int cmd_attr(image_t *im, const char *path, const char *const *specs, int nspecs);
 int cmd_rmdir(image_t *im, const char *path);
 int cmd_copyall(image_t *src, const char *src_path, image_t *dst, const char *dst_path);
 int cmd_partitions(image_t *im, int all);

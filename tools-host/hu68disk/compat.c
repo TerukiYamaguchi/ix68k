@@ -113,7 +113,9 @@ void hu_init_args(int *argc, char ***argv) {
 #else
 #include <utime.h>
 
-FILE *hu_fopen(const char *path, const char *mode) { return fopen(path, mode); }
+FILE *hu_fopen(const char *path, const char *mode) {
+    return fopen(path, mode);
+}
 
 int hu_set_mtime(const char *path, time_t t) {
     struct utimbuf tb = {t, t};
