@@ -82,34 +82,38 @@ condrv.sysとの併用はv1.09c+08a以降を先に組み込み、その直後に
 
 https://github.com/kg68k/hiocs-plus の`archives/HIOCS16.LZH`（プリビルド版バイナリ
 セット、v1.10+16.22相当）を使用。ソース版`archives/HIOCSSRC.LZH`はUTF-8ソースで
-u8tosj経由のビルドが必要なため未取得（バイナリ配布で足りるため）。
+u8tosj経由のビルドが必要なため取得しない（バイナリ配布で足りるため）。
 
-**`arc/github.com/kg68k/hiocs-plus/archives/HIOCS16.LZH`にローカル保存済み**
-（2026-09-03取得）。再検証・再インストール時はGitHubへ再アクセスせず、まずこちらを使うこと。
+### インストール（HDSへの導入手順）
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
-**注意: 本HDSには元々`DEVICE = \SYS\IOCS.X`（標準IOCSドライバ）が登録済みでした。
+**注意: `CONFIG.SYS`に`DEVICE = \SYS\IOCS.X`（標準IOCSドライバ）が登録されている場合、
 HIOCS.XはIOCS.Xを土台にした上位互換ドライバのため、共存させず`IOCS.X`→`HIOCS.X`に
-置き換える形で導入した**（両方ロードすると同一ベクタへの二重パッチで不整合を起こす
-おそれがあるため。ユーザー指示で置き換え方式を採用）。
+置き換える形で導入する**（両方ロードすると同一ベクタへの二重パッチで不整合を起こす
+おそれがあるため）。
 
 ```sh
-# 1. ダウンロード（arc/にローカル保存済みならそれを使う）
-cp arc/github.com/kg68k/hiocs-plus/archives/HIOCS16.LZH ./HIOCS16.LZH
-# 無ければ: curl -LO https://raw.githubusercontent.com/kg68k/hiocs-plus/main/archives/HIOCS16.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar。LZH形式）
-unar -o ./hiocs_extracted HIOCS16.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+[ -f arc/github.com/kg68k/hiocs-plus/archives/HIOCS16.LZH ] || curl -L --create-dirs \
+  -o arc/github.com/kg68k/hiocs-plus/archives/HIOCS16.LZH \
+  https://raw.githubusercontent.com/kg68k/hiocs-plus/main/archives/HIOCS16.LZH
+
+# 2. 展開（unar。LZH形式）
+unar -f -o ./hiocs_extracted arc/github.com/kg68k/hiocs-plus/archives/HIOCS16.LZH
 # → ./hiocs_extracted/HIOCS16/{HIOCS.X, HIOCS.DOC, HIOCSVEC.DOC}
 
 # 3. HIOCS.XをHDSの\SYSへコピー（既存IOCS.Xと同じ場所、hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hiocs_extracted/HIOCS16/HIOCS.X /SYS
+tools-host/hu68disk/hu68disk copy "$HDS" ./hiocs_extracted/HIOCS16/HIOCS.X /SYS
 
 # 4. ドキュメントはHDSの\DOC\HIOCSへコピー
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/HIOCS
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hiocs_extracted/HIOCS16/HIOCS.DOC /DOC/HIOCS
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hiocs_extracted/HIOCS16/HIOCSVEC.DOC /DOC/HIOCS
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/HIOCS
+tools-host/hu68disk/hu68disk copy "$HDS" ./hiocs_extracted/HIOCS16/HIOCS.DOC /DOC/HIOCS
+tools-host/hu68disk/hu68disk copy "$HDS" ./hiocs_extracted/HIOCS16/HIOCSVEC.DOC /DOC/HIOCS
 
 # 5. CONFIG.SYSの `DEVICE = \SYS\IOCS.X` を `DEVICE = \SYS\HIOCS.X` に置き換える
 #    （CRLF改行・末尾EOFマーカー($1A)を保持したまま書き換えること。詳細はperl -pe等で

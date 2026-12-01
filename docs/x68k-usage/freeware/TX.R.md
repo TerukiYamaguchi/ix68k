@@ -68,30 +68,35 @@ gx gzfile
 ### 入手先
 
 http://retropc.net/x68000/software/tools/archiver/tx/ から`TXR101MS.LZH`としてダウンロード可能（v1.01 限定公開版、ソースなし）。
-**`arc/TXR101MS.LZH`にローカル保存済み**（2026-08-12取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 CONFIG.SYS登録不要。PATHの通ったディレクトリ（`\BIN`等）に`tx.r`本体を置くだけで`tx`コマンドとして使えます。
 
 ```sh
-# 1. ダウンロード（arc/TXR101MS.LZHにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/TXR101MS.LZH ./TXR101MS.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/tools/archiver/tx/TXR101MS.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar。LZH形式）
-unar -o ./tx_extracted TXR101MS.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/TXR101MS.LZH ] || curl -L --create-dirs -o arc/TXR101MS.LZH \
+  http://retropc.net/x68000/software/tools/archiver/tx/TXR101MS.LZH
+
+# 2. 展開（unar。LZH形式）
+unar -f -o ./tx_extracted arc/TXR101MS.LZH
 # → ./tx_extracted/TXR101MS/{ChangeLog.101, tx.hed, tx.1, tx.r}
 
 # 3. 本体(tx.r)をHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./tx_extracted/TXR101MS/tx.r /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./tx_extracted/TXR101MS/tx.r /BIN
 
 # 4. ドキュメント(tx.1/tx.hed/ChangeLog.101)はHDSの\DOC\TXへコピー（ix68k上で参照用）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/TX
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./tx_extracted/TXR101MS/tx.1 /DOC/TX
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./tx_extracted/TXR101MS/tx.hed /DOC/TX
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./tx_extracted/TXR101MS/ChangeLog.101 /DOC/TX
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/TX
+tools-host/hu68disk/hu68disk copy "$HDS" ./tx_extracted/TXR101MS/tx.1 /DOC/TX
+tools-host/hu68disk/hu68disk copy "$HDS" ./tx_extracted/TXR101MS/tx.hed /DOC/TX
+tools-host/hu68disk/hu68disk copy "$HDS" ./tx_extracted/TXR101MS/ChangeLog.101 /DOC/TX
 ```
 
 `\DOC\TX`配下（2026-08-12導入）:`tx.1`（man形式マニュアル）・`tx.hed`（ヘッダ情報）・

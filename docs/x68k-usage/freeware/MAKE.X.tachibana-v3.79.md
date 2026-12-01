@@ -69,8 +69,6 @@ http://retropc.net/x68000/software/develop/make/gmake379/ から入手可能で�
 - `MAKEHU11.ZIP`（104.8KB）— human68k-1.1本体（`make.x`・`README.X68`・`ChangeLog.X68`・`make.dif`）
 - `MAKEHU12.ZIP`（4.9KB）— 1.1→1.2の差分（`make.bfd`＋`make.dif`。適用には`bup.x`が必要）
 
-**`arc/MAKEHU11.ZIP`・`arc/MAKEHU12.ZIP`にローカル保存済み**（2026-08-12取得）。
-
 #### 1.2差分は未適用（意図的）
 
 `make.dif`の内容を確認した結果、1.1→1.2の変更は**リンクする`libc`を`libc-1.2.20`から
@@ -80,17 +78,27 @@ http://retropc.net/x68000/software/develop/make/gmake379/ から入手可能で�
 
 ### インストール（HDSへの導入手順）
 
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
+
 ```sh
-cp arc/MAKEHU11.ZIP ./MAKEHU11.ZIP    # 無ければ: curl -LO http://retropc.net/x68000/software/develop/make/gmake379/MAKEHU11.ZIP
-unar -o ./out MAKEHU11.ZIP            # → out/make-3.77-human-1.1/{make.x, README.X68, ChangeLog.X68, make.dif}
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-tools-host/hu68disk/hu68disk copy <対象HDS> out/make-3.77-human-1.1/make.x /BIN
-tools-host/hu68disk/hu68disk mkdir <対象HDS> /DOC/MAKE
-tools-host/hu68disk/hu68disk copy <対象HDS> out/make-3.77-human-1.1/README.X68 /DOC/MAKE
-tools-host/hu68disk/hu68disk copy <対象HDS> out/make-3.77-human-1.1/ChangeLog.X68 /DOC/MAKE
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/MAKEHU11.ZIP ] || curl -L -o arc/MAKEHU11.ZIP \
+  http://retropc.net/x68000/software/develop/make/gmake379/MAKEHU11.ZIP
+
+# 2. 展開（ZIP形式）→ make_extracted/make-3.77-human-1.1/{make.x, README.X68, ChangeLog.X68, make.dif}
+unar -f -o ./make_extracted arc/MAKEHU11.ZIP
+
+# 3. 本体を\BINへ、ドキュメントを\DOC\MAKEへコピー
+tools-host/hu68disk/hu68disk copy "$HDS" make_extracted/make-3.77-human-1.1/make.x /BIN
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/MAKE
+tools-host/hu68disk/hu68disk copy "$HDS" make_extracted/make-3.77-human-1.1/README.X68 /DOC/MAKE
+tools-host/hu68disk/hu68disk copy "$HDS" make_extracted/make-3.77-human-1.1/ChangeLog.X68 /DOC/MAKE
 ```
-
-導入済みHDS: `disk/SYSTEM_HD.HDS`（`\BIN\MAKE.X`、`\DOC\MAKE\`）。
 
 ### 検証メモ
 

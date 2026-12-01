@@ -54,6 +54,9 @@ http://retropc.net/x68000/software/sharp/sxwindow/ （X68000 LIBRARY）。ディ
 
 ### インストール（HDSへの導入手順）
 
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
+
 ホスト側で完結します。**ix68k を停止してから実行します。**
 例では `SYSTEM_HD.HDS`（`\SHELL` が無い状態）を対象にします。
 
@@ -64,9 +67,13 @@ http://retropc.net/x68000/software/sharp/sxwindow/ （X68000 LIBRARY）。ディ
 空の `X68\` も入れません。
 
 ```sh
-HDS=disk/SYSTEM_HD.HDS
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 H=tools-host/hu68disk/hu68disk
-A=arc/retropc.net/x68000/software/sharp/sxwindow     # 無ければ配布元から curl -L --create-dirs -o で取得
+A=arc/retropc.net/x68000/software/sharp/sxwindow
+for n in 1 2 3 5 6; do   # arc/ に無いときだけダウンロード
+  [ -f "$A/SXWN31${n}I.LZH" ] || curl -L --create-dirs -o "$A/SXWN31${n}I.LZH" \
+    "http://retropc.net/x68000/software/sharp/sxwindow/SXWN31${n}I.LZH"
+done
 
 # 1. XDFを取り出す（bsdtar が "(null)" と出て終了コードが非0になるが、XDF は展開される）
 mkdir -p /tmp/sxwin && cd /tmp/sxwin

@@ -146,47 +146,50 @@ mintはTF/STF系の**2画面（ツインウィンドウ）ファイラ**。キ�
 
 - **v3.10**（retropc.net配布、原作: Thule./ippoh/Leaza/AKT各氏、作者: 立花えり子氏）:
   http://retropc.net/x68000/software/tools/filer/mint/ から`MINT310.ZIP`（734.0KB）を
-  ダウンロード可能。**`arc/MINT310.ZIP`にローカル保存済み**（2026-07-30取得）。
-  ページはShift_JIS・httpのみ（httpsは証明書の検証に失敗するため、
+  ダウンロード可能。ページはShift_JIS・httpのみ（httpsは証明書の検証に失敗するため、
   `http://`のURLで取得する）。
 - **v4.4.3**（GitHub kg68k/mint、現行メンテナTcbnErik氏）:
   https://github.com/kg68k/mint の Releases ページから最新版のzip（例: `mint443.zip`）を
   ダウンロード可能（ビルド済みバイナリ`mint.x`同梱、ソースは別途`src/`）。
-  **`arc/mint443.zip`にローカル保存済み**（2026-08-04取得）。
-- 再検証・再インストール時は上記URLへ再度アクセスせず、まずローカル保存済みzipを使うこと。
 
 `README.md`（アップデート方法）に明記の通り、**mint version 3 以降からのアップデートは
 定義ファイル（`_mint`）以外を上書きするだけでよい**。v3.10からv4.4.3への上書き・
 v4.4.3からv3.10への上書き（意図的なダウングレード）の両方向を本手順で確認済み。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/mint443.zipにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/mint443.zip ./mint443.zip
-# 無ければ: curl -LO https://github.com/kg68k/mint/releases/download/v4.4.3/mint443.zip
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/mint443.zip ] || curl -L --create-dirs -o arc/mint443.zip \
+  https://github.com/kg68k/mint/releases/download/v4.4.3/mint443.zip
 # (他バージョンは `gh release list --repo kg68k/mint` で確認)
 
-# 2. 展開（unar、要 brew install unar）
-unar -o ./mint_extracted mint443.zip
+# 2. 展開（unar）
+unar -f -o ./mint_extracted arc/mint443.zip
 # → ./mint_extracted/mint443/{mint.x, _mint, docs/, madoka/, plugin/, emacs/, ...}
 
 # 3. mint.xと定義ファイル_mintをHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mint_extracted/mint443/mint.x /BIN
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mint_extracted/mint443/_mint /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./mint_extracted/mint443/mint.x /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./mint_extracted/mint443/_mint /BIN
 ```
 
 **重要（`\BIN`に置くだけでは起動しない）**: `_mint`は環境変数`MINTRC3`（またはv2互換の
 `MINTRC`、あるいは`HOME`下に`.mint`という名前で配置）でパスを明示しないとmint.xが
 見つけられず、`定義ファイル名をパス名から環境変数MINTRCに指定するか、環境変数HOME下に
 .mintとして定義ファイルを置いて起動して下さい。`とエラー終了する（同梱`MINT_V3.1ST`にも
-明記）。**`AUTOEXEC.BAT`に`SET MINTRC3=C:\BIN\_mint`を追記済み**（2026-07-30、
-`PATH`設定行の直後）。起動時に自動設定されることを`SET`コマンドの出力で確認済み。
+明記）。**`AUTOEXEC.BAT`の`PATH`設定行の直後に`SET MINTRC3=C:\BIN\_mint`を追記する**
+（CRLF改行で保存する）。起動後に`SET`コマンドの出力で設定されていることを確認できる。
 
 ### MCP アクション
 
 ```
-run_command("MINT")   # MINTRC3はAUTOEXEC.BATで設定済みのため個別設定は不要
+run_command("MINT")   # MINTRC3をAUTOEXEC.BATで設定しておけば個別設定は不要
 ```
 
 ### 検証メモ

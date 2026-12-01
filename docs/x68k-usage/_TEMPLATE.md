@@ -58,18 +58,31 @@ exe: <COMMAND.X>          # 実行ファイル名（大文字・拡張子込み�
 既にHDSに存在確認済みの他ソフト（`freeware/SUSIE.X.md` `freeware/LX.R.md`等）を参考に。
 不要なら（記憶で埋めず出典が無いなら）このセクションごと削除する。
 
-**ダウンロードしたアーカイブは`arc/`に保存し、再検証・再インストール時は配布元へ
-再アクセスせずそちらを使う**（配布元サーバへの負荷軽減）。
+リリースZIPの利用者とリポジトリの利用者が同じコマンドで実行できるよう、
+[共通の前提](guide/software_install.md)（作業ルート・`hu68disk`・変数`HDS`・`arc/`・展開ツール）に
+従って書く。手順の冒頭に共通の前提へのリンク（`freeware/` などの資料からは
+`../guide/software_install.md`）を置く。アーカイブは`arc/`に無いときだけ
+配布元から取得する形にする（配布元サーバへの負荷軽減）。取得日などメンテナの作業記録は
+手順に書かず「検証メモ」に書く。
 
 ```sh
-cp arc/<アーカイブ名> ./<アーカイブ名>    # 無ければ: curl -LO <配布元URLの直リンク>
-<展開コマンド>   # 例: unar -o ./out archive.lzh （要 brew install unar、LZH形式）
-tools-host/hu68disk/hu68disk copy <対象HDS> <展開後の実行ファイル> <配置先パス>
+# 前提: 共通の前提（guide/software_install.md）の作業ルートで実行し、HDS を設定しておく
+HDS=disk/SYSTEM_HD.HDS
 
-# 付属ドキュメント（マニュアル・ChangeLog等、ソース/サンプルは除く）はHDS内
-# \DOC\<実行ファイル名(拡張子抜き)>\ へ配置し、ix68k上でも参照可能にする
-tools-host/hu68disk/hu68disk mkdir <対象HDS> /DOC/<コマンド名>
-tools-host/hu68disk/hu68disk copy <対象HDS> <展開後のdocファイル> /DOC/<コマンド名>
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/<アーカイブ名> ] || curl -L -o arc/<アーカイブ名> <配布元URLの直リンク>
+
+# 2. 展開（LZH・ZIPは unar。.tgz は tar）
+unar -f -o ./<展開先> arc/<アーカイブ名>
+
+# 3. 本体をHDSへコピー
+tools-host/hu68disk/hu68disk copy "$HDS" <展開後の実行ファイル> <配置先パス>
+
+# 4. 付属ドキュメント（マニュアル・ChangeLog等、ソース/サンプルは除く）はHDS内
+#    \DOC\<実行ファイル名(拡張子抜き)>\ へ配置し、ix68k上でも参照可能にする
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/<コマンド名>
+tools-host/hu68disk/hu68disk copy "$HDS" <展開後のdocファイル> /DOC/<コマンド名>
 ```
 
 ### MCP アクション

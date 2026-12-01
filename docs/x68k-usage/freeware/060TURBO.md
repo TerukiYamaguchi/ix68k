@@ -188,44 +188,49 @@ DOS コール（FF00〜FFFF）・各種ワークエリアの番号も表示し�
 ### 入手先
 
 http://retropc.net/x68000/software/hardware/060turbo/ （X68000 LIBRARY）。各ツールのサブページに LZH があります。
-本ページ記載の版のアーカイブは `arc/retropc.net/x68000/software/hardware/060turbo/` に保存済み。
 060opmp / 060prnp は 060dmap と同じ 060PP001.LZH に収録。
 
 ### インストール（HDSへの導入手順）
 
-エミュレータ停止中に実行します。`060turbo.sys` は別途導入済みのため対象外。展開には `unar` が必要（`brew install unar`）。
-アーカイブは `arc/` のキャッシュを使い、無いときだけ配布元から `curl -L --create-dirs -o` で取得します。
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
+
+エミュレータ停止中に実行します。`060turbo.sys` 本体はこの手順の対象外です。
+アーカイブは `arc/` にあればそれを使い、無いときだけ配布元から取得します。
 
 ```sh
-HDS=disk/SYSTEM_HD.HDS
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 SRC=arc/retropc.net/x68000/software/hardware/060turbo
 OUT=$(mktemp -d)
+URL=http://retropc.net/x68000/software/hardware/060turbo
 for a in 060cache/060CACHE.LZH 060dmam/060DMAM2.LZH 060dmap/060PP001.LZH 060high/060HIGH.LZH \
          060loadhigh/060lh011.lzh 060mat/060MAT.LZH 060mmu/060MMU.LZH 060pcr5/060PCR5.LZH \
          060prni/060PI001.LZH 060ps/060PS.LZH 060simck/060SC012.LZH exx/EXX100.LZH; do
-  unar -q -e SHIFT-JIS -o "$OUT/$(basename $a)" "$SRC/$a"
+  [ -f "$SRC/$a" ] || curl -L --create-dirs -o "$SRC/$a" "$URL/$a"
+  unar -f -q -e SHIFT-JIS -o "$OUT/$(basename $a)" "$SRC/$a"
 done
 
-tools-host/hu68disk/hu68disk mkdir $HDS /BIN/060turbo
+tools-host/hu68disk/hu68disk mkdir "$HDS" /BIN/060turbo
 find "$OUT" -type f \( -name '*.x' -o -name '*.sys' \) | while read f; do
-  tools-host/hu68disk/hu68disk copy $HDS "$f" /BIN/060turbo
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /BIN/060turbo
 done
 # exx.x のファイル名別名
 for n in ebc edc eic esb ess; do
-  tools-host/hu68disk/hu68disk copy $HDS "$(find "$OUT" -name exx.x)" /BIN/060turbo/$n.x
+  tools-host/hu68disk/hu68disk copy "$HDS" "$(find "$OUT" -name exx.x)" /BIN/060turbo/$n.x
 done
 
 # 付属ドキュメント
-tools-host/hu68disk/hu68disk mkdir $HDS /DOC/060turbo
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/060turbo
 find "$OUT" -type f -name '*.doc' | while read f; do
-  tools-host/hu68disk/hu68disk copy $HDS "$f" /DOC/060turbo
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /DOC/060turbo
 done
 ```
 
 060turbo.sys の付属文書（060T056B.LZH の `README`、v0.56 の更新履歴のみ）は `/DOC/060turbo/060turbo.doc` として配置してある
 （導入済みの本体は v0.61 のため、文書の版とは一致しない）。
 
-PATH は `autoexec.bat` の `PATH` 行に `C:\BIN\060turbo` を追加する（現行: `PATH C:\;C:\SYS;C:\BIN;C:\BIN\060turbo;C:\BASIC2;...`）。
+PATH は `autoexec.bat` の `PATH` 行に `C:\BIN\060turbo` を追加する（例: `PATH C:\;C:\SYS;C:\BIN;C:\BIN\060turbo;C:\BASIC2;...`）。
 `autoexec.bat` は CRLF・Shift-JIS のため、バイト列置換で編集して `hu68disk copy` で上書きします。
 
 CONFIG.SYS から常駐させる場合は `DEVICE = C:\BIN\060turbo\060dmap.x` のように絶対パスで書く（常駐型の項参照）。

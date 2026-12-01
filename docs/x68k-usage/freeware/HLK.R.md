@@ -80,55 +80,59 @@ HLK evolutionでの追加・変更オプション（`hlkev.txt`参照）:
 ### 入手先
 
 http://retropc.net/x68000/software/develop/lk/hlkev/ から`hlkev15.zip`としてダウンロード可能（v3.01+15）。
-**`arc/hlkev15.zip`にローカル保存済み**（2026-08-12取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
-ソース(`src.zip`)は未取得（本体実行のみに必要なバイナリのみ導入）。
+ソース(`src.zip`)は導入しない（本体実行に必要なバイナリのみ導入する）。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
 
 CONFIG.SYS登録不要。PATHの通ったディレクトリ（`\BIN`等）に本体を置くだけで使えます。
-配布名`hlk.r`のままリネームせず導入（既存の`LK.X`/`HLK.X`は本HDSに未導入のため名前衝突なし）。
+配布名`hlk.r`のままリネームせず導入する（`HLK`で起動できる。同名の`HLK.X`などを別に導入している場合は名前の衝突に注意）。
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/hlkev15.zipにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/hlkev15.zip ./hlkev15.zip
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/lk/hlkev/hlkev15.zip
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar。ZIP形式）
-unar -o ./hlkev_extracted hlkev15.zip
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/hlkev15.zip ] || curl -L -o arc/hlkev15.zip \
+  http://retropc.net/x68000/software/develop/lk/hlkev/hlkev15.zip
+
+# 2. 展開（ZIP形式）
+unar -f -o ./hlkev_extracted arc/hlkev15.zip
 # → ./hlkev_extracted/hlkev15/{src.zip, hlk.r, hlkev.txt, kaiseki.txt}
 
 # 3. 本体(hlk.r)をHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hlkev_extracted/hlkev15/hlk.r /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./hlkev_extracted/hlkev15/hlk.r /BIN
 
 # 4. ドキュメントはHDSの\DOC\HLKへコピー（ix68k上で参照用）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/HLK
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hlkev_extracted/hlkev15/hlkev.txt /DOC/HLK
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hlkev_extracted/hlkev15/kaiseki.txt /DOC/HLK
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/HLK
+tools-host/hu68disk/hu68disk copy "$HDS" ./hlkev_extracted/hlkev15/hlkev.txt /DOC/HLK
+tools-host/hu68disk/hu68disk copy "$HDS" ./hlkev_extracted/hlkev15/kaiseki.txt /DOC/HLK
 ```
 
-`\DOC\HLK`配下（2026-08-12導入）:`hlkev.txt`（改変履歴・追加オプション説明）・
+`\DOC\HLK`配下:`hlkev.txt`（改変履歴・追加オプション説明）・
 `kaiseki.txt`（オブジェクトファイル形式の個人解析資料、2022年版=HLK evolution同梱の
 最新版を採用）。`src.zip`（ソース）は実行に不要のためHDSへはコピーしません。
 
 原作hlk.x v3.01（http://retropc.net/x68000/software/develop/lk/hlk/ 、
-`HLK301B.LZH`）から**ドキュメントのみ**追加導入済み（バイナリ`hlk301.x`は未導入、
-実運用はHLK evolution版`hlk.r`を使用）:
+`HLK301B.LZH`）からは**ドキュメントのみ**を追加で導入する（バイナリ`hlk301.x`は導入せず、
+HLK evolution版`hlk.r`を使う）:
 
 ```sh
-cp arc/HLK301B.LZH ./HLK301B.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/lk/hlk/HLK301B.LZH
-unar -o ./hlk301_extracted HLK301B.LZH
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hlk301_extracted/HLK301B/readme.doc /DOC/HLK
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hlk301_extracted/HLK301B/update.doc /DOC/HLK
+[ -f arc/HLK301B.LZH ] || curl -L -o arc/HLK301B.LZH \
+  http://retropc.net/x68000/software/develop/lk/hlk/HLK301B.LZH
+unar -f -o ./hlk301_extracted arc/HLK301B.LZH
+tools-host/hu68disk/hu68disk copy "$HDS" ./hlk301_extracted/HLK301B/readme.doc /DOC/HLK
+tools-host/hu68disk/hu68disk copy "$HDS" ./hlk301_extracted/HLK301B/update.doc /DOC/HLK
 ```
 
 `readme.doc`（配布規定・謝辞）・`update.doc`（v1.07〜v3.01の変更履歴、オプション
 `-l`/`-p`/`-w`/`-a`/`-s`/`-d`/`-m`/`-v`等の追加・変更経緯を含む）を追加。
 同梱の`kaiseki.txt`（1992年版、14.7KB）はHLK evolution同梱の2022年改訂版（16.2KB、
-既に導入済み）と同名で内容も更新されているため、重複を避け未導入（旧版）。
-`hlk301.x`（バイナリ）はユーザー指示によりドキュメントのみの導入としたため未導入。
+先に導入する）と同名で内容も更新されているため、旧版は導入しない。
 
 ### MCP アクション（実行例）
 

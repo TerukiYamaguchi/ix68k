@@ -61,25 +61,29 @@ int PICLOAD(
 ### 入手先
 
 http://retropc.net/x68000/software/graphics/pic/apicg/ から`apg_212a.lzh`
-としてダウンロード（v2.12A、351.6KB）。**`arc/retropc.net/x68000/software/
-graphics/pic/apicg/apg_212a.lzh`にローカル保存済み**（2026-08-21取得）。
+としてダウンロード（v2.12A、351.6KB）。
 
 配布は入れ子LZH形式（`apg_212a.lzh`の中に`APGX212A.Lzh`＝実行ファイル一式、
 `APGL212A.Lzh`＝Cライブラリ一式、`APGB212A.Lzh`＝X-BASIC用、`APGD212A.Lzh`＝
-文書、`include.Lzh`・`lib.lzh`・`tools.Lzh`等）。本HDSでは`APGL212A.Lzh`内の
-`LIB/APICGLIB.a`と`INCLUDE/apicglib.h`のみを導入している（ビューア本体
-`APICG.r`本体・X-BASIC用は未導入、開発目的外のため）。
+文書、`include.Lzh`・`lib.lzh`・`tools.Lzh`等）。本資料の手順では`APGL212A.Lzh`内の
+`LIB/APICGLIB.a`と`INCLUDE/apicglib.h`のみを導入する（ビューア本体
+`APICG.r`・X-BASIC用は開発目的外のため導入しない）。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/にあればそれを使う）
-curl -L --create-dirs \
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 取得（arc/ に無いときだけダウンロード）
+[ -f "arc/retropc.net/x68000/software/graphics/pic/apicg/apg_212a.lzh" ] || curl -L --create-dirs \
   -o "arc/retropc.net/x68000/software/graphics/pic/apicg/apg_212a.lzh" \
   "http://retropc.net/x68000/software/graphics/pic/apicg/apg_212a.lzh"
 
-# 2. 展開（入れ子LZH。unar で一括展開可、要 brew install unar）
-mkdir apg_212a_extracted && cd apg_212a_extracted
+# 2. 展開（入れ子LZH。unar で一括展開可）
+mkdir -p apg_212a_extracted && cd apg_212a_extracted
 unar -f "../arc/retropc.net/x68000/software/graphics/pic/apicg/apg_212a.lzh"
 cd apg_212a
 unar -f -o APGL212A APGL212A.Lzh   # → APGL212A/APGL212A/LIB/APICGLIB.a
@@ -88,9 +92,9 @@ cd ../..
 
 # 3. HDSへ配置（エミュレータ停止中、またはフロッピー経由でホットコピー。
 #    エミュレータ稼働中にHDSを直接hu68diskで書き換えないこと）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS \
+tools-host/hu68disk/hu68disk copy "$HDS" \
   apg_212a_extracted/apg_212a/APGL212A/APGL212A/LIB/APICGLIB.a /LIB/APICGLIB.a
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS \
+tools-host/hu68disk/hu68disk copy "$HDS" \
   apg_212a_extracted/apg_212a/APGL212A/APGL212A/INCLUDE/apicglib.h /INCLUDE/apicglib.h
 ```
 

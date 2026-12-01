@@ -56,30 +56,35 @@ lx [-[xetc[012]]lv1amnip[sw]f] [-b path] lzhfile [extfile [...]]
 ### 入手先
 
 http://retropc.net/x68000/software/tools/archiver/lx/ から`LXR120FS.LZH`としてダウンロード可能（v1.20 正式公開版、ソースあり）。
-**`arc/LXR120FS.LZH`にローカル保存済み**（2026-07-30取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 CONFIG.SYS登録不要。PATHの通ったディレクトリ（`\BIN`等）に`lx.r`本体を置くだけで`lx`コマンドとして使えます。
 
 ```sh
-# 1. ダウンロード（arc/LXR120FS.LZHにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/LXR120FS.LZH ./LXR120FS.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/tools/archiver/lx/LXR120FS.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar。LZH形式）
-unar -o ./lx_extracted LXR120FS.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/LXR120FS.LZH ] || curl -L --create-dirs -o arc/LXR120FS.LZH \
+  http://retropc.net/x68000/software/tools/archiver/lx/LXR120FS.LZH
+
+# 2. 展開（unar。LZH形式）
+unar -f -o ./lx_extracted arc/LXR120FS.LZH
 # → ./lx_extracted/LXR120FS/{ChangeLog.120, lx.hed, lx.1, lx.r, lx.has}
 
 # 3. 本体(lx.r)をHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./lx_extracted/LXR120FS/lx.r /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./lx_extracted/LXR120FS/lx.r /BIN
 
 # 4. ドキュメント(lx.1/lx.hed/ChangeLog.120)はHDSの\DOC\LXへコピー（ix68k上で参照用）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/LX
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./lx_extracted/LXR120FS/lx.1 /DOC/LX
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./lx_extracted/LXR120FS/lx.hed /DOC/LX
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./lx_extracted/LXR120FS/ChangeLog.120 /DOC/LX
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/LX
+tools-host/hu68disk/hu68disk copy "$HDS" ./lx_extracted/LXR120FS/lx.1 /DOC/LX
+tools-host/hu68disk/hu68disk copy "$HDS" ./lx_extracted/LXR120FS/lx.hed /DOC/LX
+tools-host/hu68disk/hu68disk copy "$HDS" ./lx_extracted/LXR120FS/ChangeLog.120 /DOC/LX
 ```
 
 `\DOC\LX`配下（2026-08-12導入）:`lx.1`（man形式マニュアル）・`lx.hed`（ヘッダ情報）・

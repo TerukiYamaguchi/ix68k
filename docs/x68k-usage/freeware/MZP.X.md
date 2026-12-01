@@ -168,25 +168,27 @@ MZP <スイッチ> [ファイル名][,セットアップファイル名…]
 - `arc/x68tools/SOUND/ZMUSIC/MZP/MZP04.LZH` — rel.4（test2）。マニュアル一式
   （`MZP.DOC` `MZP_EASY.DOC` `MZP4_HIS.DOC`）と LZZ（`LZZ054.Lzh`、MDF/ZDF圧縮展開ツール）
   を同梱。**本マニュアルの出典**。
-- `arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH` — rel.4bテスト版。**インストール済み**。
+- `arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH` — rel.4bテスト版。**本資料の手順で導入する版**。
   同梱READMEに「rel.4aからあまり変わってない」とあり機能はrel.4とほぼ同一と推定されるが、
   厳密な差分は`MZP4_HIS.DOC`記載のrel.4 test1/test2止まりで、4a→4bの変更点は未文書化。
-- 配布元URL不明（リポジトリ内アーカイブコレクション由来）。旧版`MZP03*`〜`MZP113`等も
-  同ディレクトリに保存済み。
+- 配布元URL不明（メンテナ手元のアーカイブコレクション由来）。公開の入手先は確認できていません。
+  同じアーカイブを入手できた場合は、上記のパスに置いてから下記の手順を実行します。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-unar -o ./mzp_extracted arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH -e SHIFT-JIS
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+unar -f -o ./mzp_extracted arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH -e SHIFT-JIS
 # → ./mzp_extracted/MZP04B_T/{MZP.x, MXtoZ.x, NDtoZ.x, RCtoZ.x, MLtoZ.x, SDtoZ.x, README}
 
 for f in MZP.x MXtoZ.x NDtoZ.x RCtoZ.x MLtoZ.x SDtoZ.x; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "./mzp_extracted/MZP04B_T/$f" /BIN
+  tools-host/hu68disk/hu68disk copy "$HDS" "./mzp_extracted/MZP04B_T/$f" /BIN
 done
 ```
-
-2026-08-08、上記手順で `/BIN` への導入を実施済み（6ファイルとも展開時のオリジナル
-タイムスタンプ保持のままコピー成功）。
 
 ### 検証メモ
 

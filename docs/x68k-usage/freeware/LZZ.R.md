@@ -4,7 +4,7 @@ exe: LZZ.R
 作者: NOVA さん
 版: v0.57a（`LZZ057.LZH`収録のv0.57に`LZZ057A.LZH`収録の`lzz057_057a.bfd`パッチを
   [BUP.X](BUP.X.md)で適用。19700 bytes、95-02-04付）
-出典: 配布元URL不明（リポジトリ内アーカイブコレクション由来）
+出典: 配布元URL不明（メンテナ手元のアーカイブコレクション由来）
 判別: 同ディレクトリに`LZZ053.LZH`（v0.53、旧版）も保存済み。[MZP.X](MZP.X.md)の
   マニュアル出典`MZP04.LZH`にも`LZZ054.Lzh`（v0.54）が同梱されているが、今回は
   単体配布の`LZZ057.LZH`+`LZZ057A.LZH`（最新版）を使用した
@@ -74,30 +74,32 @@ HUPAIR対応は未導入（`lzz.r`のみインストール）。
 
 ### 入手先
 
-`arc/x68tools/SOUND/ZMUSIC/MZP/`に複数版を保存済み（配布元URL不明、リポジトリ内
-アーカイブコレクション由来）:
+配布元URL不明（メンテナ手元のアーカイブコレクション由来）。公開の入手先は確認できていません。同じアーカイブを入手できた場合は、
+`arc/x68tools/SOUND/ZMUSIC/MZP/`に置いてから下記の手順を実行します。確認済みの版:
 
 - `LZZ057.LZH` — v0.57本体（`LZZ.DOC` `LZZ_UP.DOC` `lzz.r` `LzzFunc.Lzh` `lzz_hupair.bfd`）
 - `LZZ057A.LZH` — v0.57→v0.57aのバージョンアップパッチ（`lzz057_057a.bfd`、
   [BUP.X](BUP.X.md)形式の差分。実体ファイルは含まない）
 - `LZZ053.LZH` — v0.53（旧版、未使用）
 
-**再検証・再インストール時は上記ローカルアーカイブを使うこと**（配布元不明のため
-再ダウンロード不可）。
+### インストール（HDSへの導入手順）
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. 展開（unar、要 brew install unar）
-unar -o ./lzz057_extracted arc/x68tools/SOUND/ZMUSIC/MZP/LZZ057.LZH
-unar -o ./lzz057a_extracted arc/x68tools/SOUND/ZMUSIC/MZP/LZZ057A.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 展開（unar）
+unar -f -o ./lzz057_extracted arc/x68tools/SOUND/ZMUSIC/MZP/LZZ057.LZH
+unar -f -o ./lzz057a_extracted arc/x68tools/SOUND/ZMUSIC/MZP/LZZ057A.LZH
 # → ./lzz057_extracted/LZZ057/lzz.r （v0.57本体）
 # → ./lzz057a_extracted/LZZ057A/lzz057_057a.bfd （v0.57a差分）
 
 # 2. HDS内に作業ディレクトリを作り、v0.57本体と差分を配置（エミュレータ停止中）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /TMP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./lzz057_extracted/LZZ057/lzz.r /TMP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./lzz057a_extracted/LZZ057A/lzz057_057a.bfd /TMP
+tools-host/hu68disk/hu68disk list "$HDS" /TMP >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./lzz057_extracted/LZZ057/lzz.r /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./lzz057a_extracted/LZZ057A/lzz057_057a.bfd /TMP
 ```
 
 ```
@@ -110,11 +112,11 @@ COPY lzz.r C:\BIN\lzz.r
 
 ```sh
 # 4. 作業ディレクトリを削除（ホスト側、hu68disk）
-tools-host/hu68disk/hu68disk del disk/SYSTEM_HD.HDS /TMP/orig/lzz.r
-tools-host/hu68disk/hu68disk rmdir disk/SYSTEM_HD.HDS /TMP/orig
-tools-host/hu68disk/hu68disk del disk/SYSTEM_HD.HDS /TMP/lzz.r
-tools-host/hu68disk/hu68disk del disk/SYSTEM_HD.HDS /TMP/lzz057_057a.bfd
-tools-host/hu68disk/hu68disk rmdir disk/SYSTEM_HD.HDS /TMP
+tools-host/hu68disk/hu68disk del "$HDS" /TMP/orig/lzz.r
+tools-host/hu68disk/hu68disk rmdir "$HDS" /TMP/orig
+tools-host/hu68disk/hu68disk del "$HDS" /TMP/lzz.r
+tools-host/hu68disk/hu68disk del "$HDS" /TMP/lzz057_057a.bfd
+tools-host/hu68disk/hu68disk rmdir "$HDS" /TMP
 ```
 
 `lzz.r`は`LZZ057A.LZH`単体には実体を含まない（`.bfd`差分のみ）ため、必ずv0.57本体

@@ -108,31 +108,38 @@ http://retropc.net/x68000/software/disk/floppy/2hdsim/ から3種のLZHを配布
   `2HDSIM11.BFD`（[BUP.X](BUP.X.md)形式の差分、実体ファイルは含まない）
 - `2HDSIM11S.LZH` (5.5KB) — v1.1のソースコード（未使用）
 
-**`arc/retropc.net/x68000/software/disk/floppy/2hdsim/`にローカル保存済み**
-（2026-09-03取得）。再検証・再インストール時は配布元へ再アクセスせずこちらを使うこと。
+### インストール（HDSへの導入手順）
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. 展開（unar、要 brew install unar）
-unar -o ./2hdsim10_extracted arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM10.LZH
-unar -o ./2hdsim11_extracted arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM11.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 取得（arc/ に無いときだけダウンロード）と展開
+[ -f "arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM10.LZH" ] || curl -L --create-dirs -o "arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM10.LZH" \
+  "http://retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM10.LZH"
+unar -f -o ./2hdsim10_extracted arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM10.LZH
+[ -f "arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM11.LZH" ] || curl -L --create-dirs -o "arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM11.LZH" \
+  "http://retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM11.LZH"
+unar -f -o ./2hdsim11_extracted arc/retropc.net/x68000/software/disk/floppy/2hdsim/2HDSIM11.LZH
 # → ./2hdsim10_extracted/2HDSIM10/{2HDSIM.x, MKIMG.x, EJECT.x, *.DOC}（v1.0本体）
 # → ./2hdsim11_extracted/2HDSIM11/2HDSIM11.BFD（v1.0→v1.1差分）
 
 # 2. パッチ不要な2ファイルは直接\BINへ、パッチ対象は\TMPへ配置（エミュレータ停止中）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim10_extracted/2HDSIM10/MKIMG.x /BIN
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim10_extracted/2HDSIM10/EJECT.x /BIN
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /TMP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim10_extracted/2HDSIM10/2HDSIM.x /TMP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim11_extracted/2HDSIM11/2HDSIM11.BFD /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim10_extracted/2HDSIM10/MKIMG.x /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim10_extracted/2HDSIM10/EJECT.x /BIN
+tools-host/hu68disk/hu68disk list "$HDS" /TMP >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim10_extracted/2HDSIM10/2HDSIM.x /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim11_extracted/2HDSIM11/2HDSIM11.BFD /TMP
 
 # 付属ドキュメント
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/2HDSIM
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim10_extracted/2HDSIM10/2HDSIM.DOC /DOC/2HDSIM
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim10_extracted/2HDSIM10/MKIMG.DOC /DOC/2HDSIM
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim10_extracted/2HDSIM10/EJECT.DOC /DOC/2HDSIM
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./2hdsim11_extracted/2HDSIM11/2HDSIM11.DOC /DOC/2HDSIM
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/2HDSIM
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim10_extracted/2HDSIM10/2HDSIM.DOC /DOC/2HDSIM
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim10_extracted/2HDSIM10/MKIMG.DOC /DOC/2HDSIM
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim10_extracted/2HDSIM10/EJECT.DOC /DOC/2HDSIM
+tools-host/hu68disk/hu68disk copy "$HDS" ./2hdsim11_extracted/2HDSIM11/2HDSIM11.DOC /DOC/2HDSIM
 ```
 
 ```
@@ -145,11 +152,11 @@ COPY 2HDSIM.x C:\BIN\2HDSIM.x
 
 ```sh
 # 4. 作業ディレクトリを削除（ホスト側、hu68disk）
-tools-host/hu68disk/hu68disk del disk/SYSTEM_HD.HDS /TMP/orig/2HDSIM.x
-tools-host/hu68disk/hu68disk rmdir disk/SYSTEM_HD.HDS /TMP/orig
-tools-host/hu68disk/hu68disk del disk/SYSTEM_HD.HDS /TMP/2HDSIM.x
-tools-host/hu68disk/hu68disk del disk/SYSTEM_HD.HDS /TMP/2HDSIM11.BFD
-tools-host/hu68disk/hu68disk rmdir disk/SYSTEM_HD.HDS /TMP
+tools-host/hu68disk/hu68disk del "$HDS" /TMP/orig/2HDSIM.x
+tools-host/hu68disk/hu68disk rmdir "$HDS" /TMP/orig
+tools-host/hu68disk/hu68disk del "$HDS" /TMP/2HDSIM.x
+tools-host/hu68disk/hu68disk del "$HDS" /TMP/2HDSIM11.BFD
+tools-host/hu68disk/hu68disk rmdir "$HDS" /TMP
 ```
 
 v1.1パッチは2HDSIM.x本体のみが対象（IOCS `$4E`が動作していなかったバグ修正）。

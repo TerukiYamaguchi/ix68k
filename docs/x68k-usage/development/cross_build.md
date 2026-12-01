@@ -12,23 +12,53 @@ GCC.X との切り替え、ヘッダ、文字コードの差は
 
 - ホスト上の C ソースと Makefile
 - `m68k-xelf-gcc`: Motorola 68000 向けの C コンパイラ
-- `elf2x68k.py`: ELF 実行ファイルを Human68k の `.X` 形式へ変換するツール
-- Python 3 と `make`
+- `elf2x68k.py`: ELF 実行ファイルを Human68k の `.X` 形式へ変換するツール。ツールチェインに
+  同梱され、`m68k-xelf-gcc` がリンクの最後に自動で呼びます
+- Python 3: `elf2x68k.py` の実行に使います。どの OS でも必要です
+- `make`: Makefile でビルドする場合に使います
 - 動作確認用の ix68k と Human68k 環境
 
-このリポジトリで確認済みの導入手順は macOS + Homebrew です。Windows では、elf2x68k 公式が配布する
-MSYS2 MinGW 64bit 向けバイナリを使えます。WSL2 上の Ubuntu は Windows のネイティブ環境ではなく、
-Linux 向けバイナリを使う別の方法です。
+確認済みの導入手順は macOS + Homebrew です。Linux と Windows では、elf2x68k 公式が配布する
+ビルド済みバイナリを使えます。WSL2 上の Ubuntu は Windows のネイティブ環境ではないため、
+[Linux](#linux) の手順を使います。
+
+### macOS（Homebrew）
 
 ```sh
 brew install yunkya2/tap/elf2x68k
 command -v m68k-xelf-gcc
-python3 "$(brew --prefix elf2x68k)/bin/elf2x68k.py" --help
+command -v elf2x68k.py
 ```
 
-最後の二つが成功すれば、コンパイラと変換ツールを利用できます。既存の Makefile は
-`/opt/homebrew/opt/elf2x68k/bin/elf2x68k.py` を指定しています。Homebrew の導入先が異なる場合は、
-`brew --prefix elf2x68k` の結果に合わせて `ELF2X68K` を変更してください。
+最後の二つが成功すれば、コンパイラと変換ツールを利用できます。
+
+### Linux
+
+Linux（WSL2 上の Ubuntu を含む）では、[elf2x68k の公式 Releases](https://github.com/yunkya2/elf2x68k/releases)
+から Linux 用アーカイブ（`elf2x68k-Linux-<版>.tar.bz2`）を取得します。配布バイナリは x86_64 用です。
+
+1. `make` と Python 3 を導入します。Debian / Ubuntu では次のとおりです。
+
+   ```sh
+   sudo apt install -y make python3
+   ```
+
+2. アーカイブを、例えば `~/x68k/elf2x68k` へ展開します。
+
+   ```sh
+   mkdir -p ~/x68k/elf2x68k
+   tar xjf elf2x68k-Linux-<版>.tar.bz2 -C ~/x68k/elf2x68k
+   ```
+
+3. 展開した `m68k-xelf/bin` を `PATH` へ追加します。
+
+   ```sh
+   export PATH="$HOME/x68k/elf2x68k/m68k-xelf/bin:$PATH"
+   command -v m68k-xelf-gcc
+   m68k-xelf-gcc --version
+   ```
+
+4. 毎回の設定を避けるには、この `export` 行を `~/.bashrc` などのシェル起動設定へ追加します。
 
 ### Windows（MSYS2 MinGW 64bit）
 
@@ -37,8 +67,14 @@ MSYS2 MinGW 64bit 用アーカイブを取得します。MSYS2 を導入し、**
 次の手順を実行してください。通常の `cmd.exe`、PowerShell、MSYS シェルではなく、MinGW x64 シェルを
 使います。
 
-1. アーカイブを、例えば `C:\x68k\elf2x68k` へ展開します。
-2. 展開した `m68k-xelf\bin` を、MSYS2 シェルの `PATH` へ追加します。
+1. `make` と Python 3 を導入します。MSYS2 の初期状態には含まれていません。
+
+   ```sh
+   pacman -S --needed make python
+   ```
+
+2. アーカイブを、例えば `C:\x68k\elf2x68k` へ展開します。
+3. 展開した `m68k-xelf\bin` を、MSYS2 シェルの `PATH` へ追加します。
 
    ```sh
    export PATH="/c/x68k/elf2x68k/m68k-xelf/bin:$PATH"
@@ -46,17 +82,7 @@ MSYS2 MinGW 64bit 用アーカイブを取得します。MSYS2 を導入し、**
    m68k-xelf-gcc --version
    ```
 
-3. 毎回の設定を避けるには、この `export` 行を使用中の MinGW x64 シェルの起動設定へ追加します。
-
-公式配布の Windows 用ツールチェインは、`m68k-xelf-gcc` から直接 `.X` を生成します。したがって、
-Windows では次のようにビルドします。
-
-```sh
-m68k-xelf-gcc -m68000 -O2 -Wall -Wextra -o HELLO.X hello.c
-```
-
-`HELLO.X` と、中間生成物の `HELLO.X.elf` が作成されます。リンク時は `m68k-xelf-ld` を直接呼ばず、
-必ず `m68k-xelf-gcc` を使ってください。
+4. 毎回の設定を避けるには、この `export` 行を使用中の MinGW x64 シェルの起動設定へ追加します。
 
 ## 2. ソースコードを書くときの注意
 
@@ -94,49 +120,20 @@ DOSCALL を使う場合、クロスビルドでは次のヘッダを使います
 
 ### まずはコマンドで実行する
 
-`hello.c` から `HELLO.X` を作る最小例です。
+`hello.c` から `HELLO.X` を作る最小例です。macOS・Linux・Windows で共通です。
 
 ```sh
-m68k-xelf-gcc -m68000 -O2 -Wall -Wextra -o hello.elf hello.c
-python3 "$(brew --prefix elf2x68k)/bin/elf2x68k.py" -o HELLO.X hello.elf
+m68k-xelf-gcc -m68000 -O2 -Wall -Wextra -o HELLO.X hello.c
 ```
 
-最初のコマンドは X68000 向けの ELF を作り、二つ目のコマンドが Human68k で実行できる `.X` に変換します。
-`hello.elf` は中間生成物なので、通常は Git に追加しません。
+`m68k-xelf-gcc` は X68000 向けの ELF（`HELLO.X.elf`）をリンクした後、`elf2x68k.py` で Human68k の
+`.X` 形式へ変換します。`HELLO.X.elf` は中間生成物なので、通常は Git に追加しません。リンク時は
+`m68k-xelf-ld` を直接呼ばず、必ず `m68k-xelf-gcc` を使ってください。
 
 ### Makefile を使う
 
 繰り返しビルドするプログラムは Makefile にします。次は標準スタートアップを使う単一 C ファイル用の
 最小例です。
-
-```make
-CROSS = m68k-xelf-
-CC = $(CROSS)gcc
-CFLAGS = -m68000 -O2 -Wall -Wextra
-ELF2X68K = $(shell brew --prefix elf2x68k)/bin/elf2x68k.py
-
-all: HELLO.X
-
-HELLO.X: hello.elf
-	python3 $(ELF2X68K) -o $@ $<
-
-hello.elf: hello.c
-	$(CC) $(CFLAGS) -o $@ $<
-
-clean:
-	rm -f hello.elf HELLO.X
-
-.PHONY: all clean
-```
-
-```sh
-make
-```
-
-実際の構成は [GhostED の Makefile](https://github.com/TerukiYamaguchi/ix68k/blob/main/tools-x68k/ged/Makefile) を参照してください。複数の
-ソースファイルでは、各 `.c` を `.o` にコンパイルしてからリンクする規則を追加します。
-
-Windows 公式配布版用の Makefile では、ELF→X の変換をコンパイラドライバへ任せます。
 
 ```make
 CROSS = m68k-xelf-
@@ -148,8 +145,20 @@ all: HELLO.X
 HELLO.X: hello.c
 	$(CC) $(CFLAGS) -o $@ $<
 
-.PHONY: all
+clean:
+	rm -f HELLO.X HELLO.X.elf
+
+.PHONY: all clean
 ```
+
+```sh
+make
+```
+
+複数のソースファイルでは、各 `.c` を `.o` にコンパイルしてから、`m68k-xelf-gcc` でリンクする規則を
+追加します。実例は [GhostED の Makefile](https://github.com/TerukiYamaguchi/ix68k/blob/main/tools-x68k/ged/Makefile)
+を参照してください。GhostED の Makefile は ELF を作ってから `elf2x68k.py` を別に呼ぶ書き方ですが、
+できる `.X` は同じです。
 
 ## 4. X68000 へ導入して実行する
 
@@ -169,8 +178,13 @@ HELLO
 配布物のように固定 HDS へ配置する場合は、ix68k を停止してから `hu68disk` を使います。
 
 ```sh
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS HELLO.X BIN/HELLO.X
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+tools-host/hu68disk/hu68disk copy "$HDS" HELLO.X BIN/HELLO.X
 ```
+
+`HDS` には、自分で用意した HDS イメージのパスを設定します（配布物には含まれていません）。
+コマンドを実行する場所や、macOS の `ix68k.app` 利用時のディスクの場所は
+[ソフトを導入するときの共通の前提](../guide/software_install.md) を参照してください。
 
 稼働中の HDS にホスト側から直接書き込んでも、Human68k の FAT キャッシュにはすぐ反映されません。
 HDS を更新した後は ix68k を再起動してください。単一ファイルだけを転送する場合は HOSTFILE も使えます。
@@ -181,9 +195,10 @@ HDS を更新した後は ix68k を再起動してください。単一ファイ
 1. `make` が警告なく完了し、`.X` が生成されることを確認します。
 2. X68000 で `.X` を実行し、終了コード、画面出力、ファイル入出力を確認します。
 3. ファイルが見えない場合は、HOSTDRV の割当ドライブ、`hostdrv_dir`、現在のディレクトリを確認します。
-4. `m68k-xelf-gcc: command not found` の場合は、macOS では Homebrew の導入結果、Windows では
+4. `m68k-xelf-gcc: command not found` の場合は、macOS では Homebrew の導入結果、Linux と Windows では
    `m68k-xelf/bin` を追加した `PATH` を確認します。
-5. `elf2x68k.py` が見つからない場合は、`brew --prefix elf2x68k` でインストール先を確認し、Makefile の
-   `ELF2X68K` を修正します。
+5. リンク時に `python3` が見つからないというエラーが出る場合は、Python 3 を導入します。
+6. リンク時に `elf2x68k.py` が見つからない場合は、`command -v elf2x68k.py` で `PATH` 上にあるかを
+   確認します。`elf2x68k.py` は `m68k-xelf-gcc` と同じディレクトリにあります。
 
 転送・実行・MCP による確認方法は [test_and_debug.md](test_and_debug.md) を参照してください。

@@ -80,8 +80,9 @@ MMDSP [オプション] [ディレクトリ名／演奏ファイル名]
 
 ### 入手先
 
-**配布元URL不明**（リポジトリ内アーカイブコレクション由来。掲載元は「うちのはーどぢすく」、
-掲載者は立花えりりん）。以下2ファイルを`arc/`に保存済み。
+**配布元URL不明**（メンテナ手元のアーカイブコレクション由来。掲載元は「うちのはーどぢすく」、
+掲載者は立花えりりん）。公開の入手先は確認できていません。同じアーカイブを入手できた場合は、以下のパスに置いてから
+下記の手順を実行します（`MMDSP029.LZH`も同じ`arc/x68tools/SOUND/PLAYER/`に置く）。
 
 - `arc/x68tools/SOUND/PLAYER/mmr31p1.zip` … v0.29 Rel.31 patchlevel 1（1999-01-11）。
   実行ファイル`mmdsp.r`（74638 bytes）・全ソース・`README.DOC`を同梱。
@@ -93,27 +94,34 @@ MMDSP [オプション] [ディレクトリ名／演奏ファイル名]
 を参照します。Rel.31で追加されたオプション（`-t` `-c` `-i` `-p` `-nodef` `-mcdrv`）は
 同doc未収録のため、ソース`src/mmd_init.s`のUSAGE_MESを一次資料としました。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. 展開（unar、要 brew install unar）
-unar -e SHIFT-JIS -o ./mmdsp_extracted arc/x68tools/SOUND/PLAYER/mmr31p1.zip
-unar -e SHIFT-JIS -o ./mmdsp_extracted arc/x68tools/SOUND/PLAYER/mmr31p2.zip
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 展開（unar）
+unar -f -e SHIFT-JIS -o ./mmdsp_extracted arc/x68tools/SOUND/PLAYER/mmr31p1.zip
+unar -f -e SHIFT-JIS -o ./mmdsp_extracted arc/x68tools/SOUND/PLAYER/mmr31p2.zip
 # zip内のディレクトリパーミッションが読み取り専用で展開されることがあるため必要なら
 chmod -R u+rwX ./mmdsp_extracted
 
 # 2. 本体を \BIN へ、ドキュメントを \DOC\MMDSP\ へ（ソースは転送しない）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mmdsp_extracted/mmdsp-0.29-31-1/mmdsp.r /BIN
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/MMDSP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mmdsp_extracted/mmdsp-0.29-31-1/README.DOC /DOC/MMDSP
+tools-host/hu68disk/hu68disk copy "$HDS" ./mmdsp_extracted/mmdsp-0.29-31-1/mmdsp.r /BIN
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/MMDSP
+tools-host/hu68disk/hu68disk copy "$HDS" ./mmdsp_extracted/mmdsp-0.29-31-1/README.DOC /DOC/MMDSP
 # v0.29のマニュアル・更新履歴（別アーカイブ）
-unar -e SHIFT-JIS -o ./mmdsp029 arc/x68tools/SOUND/PLAYER/MMDSP029.LZH
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mmdsp029/MMDSP029/MMDSP029.doc /DOC/MMDSP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mmdsp029/MMDSP029/verup.doc /DOC/MMDSP
+unar -f -e SHIFT-JIS -o ./mmdsp029 arc/x68tools/SOUND/PLAYER/MMDSP029.LZH
+tools-host/hu68disk/hu68disk copy "$HDS" ./mmdsp029/MMDSP029/MMDSP029.doc /DOC/MMDSP
+tools-host/hu68disk/hu68disk copy "$HDS" ./mmdsp029/MMDSP029/verup.doc /DOC/MMDSP
 
 # 3. patchlevel 2 適用の材料を作業用 \TMP へ（エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mmdsp_extracted/mmdsp-0.29-31-1/mmdsp.r /TMP
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./mmdsp_extracted/mmdsp-0.29-31-2/mmdsp.bfd /TMP
+tools-host/hu68disk/hu68disk list "$HDS" /TMP >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./mmdsp_extracted/mmdsp-0.29-31-1/mmdsp.r /TMP
+tools-host/hu68disk/hu68disk copy "$HDS" ./mmdsp_extracted/mmdsp-0.29-31-2/mmdsp.bfd /TMP
 ```
 
 ```
@@ -127,10 +135,10 @@ COPY MMDSP.R C:\BIN\MMDSP.R
 
 ```sh
 # 5. エミュレータ停止後、作業ファイルを片付ける
-tools-host/hu68disk/hu68disk del   disk/SYSTEM_HD.HDS /TMP/orig/mmdsp.r
-tools-host/hu68disk/hu68disk rmdir disk/SYSTEM_HD.HDS /TMP/orig
-tools-host/hu68disk/hu68disk del   disk/SYSTEM_HD.HDS /TMP/mmdsp.r
-tools-host/hu68disk/hu68disk del   disk/SYSTEM_HD.HDS /TMP/mmdsp.bfd
+tools-host/hu68disk/hu68disk del   "$HDS" /TMP/orig/mmdsp.r
+tools-host/hu68disk/hu68disk rmdir "$HDS" /TMP/orig
+tools-host/hu68disk/hu68disk del   "$HDS" /TMP/mmdsp.r
+tools-host/hu68disk/hu68disk del   "$HDS" /TMP/mmdsp.bfd
 ```
 
 `bup.x`はコピー元とタイムスタンプが一致しないと拒否するが、アーカイブから展開した

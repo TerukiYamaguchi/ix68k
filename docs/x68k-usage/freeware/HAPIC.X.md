@@ -64,16 +64,21 @@ HAPIC <ファイル名> [オプション]
 
 ### 入手先
 
-配布元URL不明（手元のアーカイブコレクション由来）。
-`arc/x68tools/VISUAL/LOADER/PIC/HAPIC130.LZH`に保存。
+配布元URL不明（メンテナ手元のアーカイブコレクション由来）。公開の入手先は確認できていません。同じアーカイブを入手できた場合は、
+`arc/x68tools/VISUAL/LOADER/PIC/HAPIC130.LZH`に置いてから下記の手順を実行します。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-unar -o ./hapic_extracted arc/x68tools/VISUAL/LOADER/PIC/HAPIC130.LZH -e SHIFT_JIS
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hapic_extracted/HAPIC130/HAPIC.X /BIN
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hapic_extracted/HAPIC130/HAPIC.DOC /BIN
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./hapic_extracted/HAPIC130/HAPIC.HIS /BIN
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+unar -f -o ./hapic_extracted arc/x68tools/VISUAL/LOADER/PIC/HAPIC130.LZH -e SHIFT_JIS
+tools-host/hu68disk/hu68disk copy "$HDS" ./hapic_extracted/HAPIC130/HAPIC.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./hapic_extracted/HAPIC130/HAPIC.DOC /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./hapic_extracted/HAPIC130/HAPIC.HIS /BIN
 ```
 
 ### 検証メモ

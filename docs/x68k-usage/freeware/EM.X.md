@@ -58,10 +58,6 @@ EM [ファイル名...]
 - しゃれまっくす(SharlEMACS): http://retropc.net/x68000/software/texteditor/microemacs/sharlemacs/
   （`emr5c6b.tgz` バイナリ）
 
-**`arc/retropc.net/x68000/software/texteditor/microemacs/`にローカル保存済み**
-（`microemacs/em_man.lzh` `microemacs/em_r5b.lzh` `sharlemacs/emr5c6b.tgz` `sharlemacs/r5c6030.lzh`、
-2026-08-27取得）。再検証・再インストール時はretropc.netへ再アクセスせず、まずこちらを使うこと。
-
 ### SharlEMACSの「差分」について（重要）
 
 配布元ページの説明文には「しゃれまっくす(SharlEMACS)は MicroEMACS に対するバイナリ差分形式で配布されており、
@@ -72,80 +68,85 @@ EM [ファイル名...]
 そのままMicroEMACS本体の`em.x`と差し替える形で導入した（配布元README「展開方法 tgz xf」の指示通り）。
 
 X68030向けの追加バイナリ差分`r5c6030.lzh`（`.bfd`形式、`em030.bfd`）も配布されているが、今回は導入していない
-（`disk/SYSTEM_HD.HDS`は68000/X68030共用のため。X68030専用構成で導入する場合は別途検討）。
+（本資料の手順は68000/X68030共用の構成を前提とするため。X68030専用構成で導入する場合は別途検討）。
 
 ### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 MicroEMACSは単一実行ファイルではなく、`%dir-path`配下に`el/`（マクロ）・`custom/`（設定）・`complete/`
 （補完辞書）・`etc/`（フォント等）・`help/`が揃って初めて動く構成のため、専用ディレクトリ`\EMACS`へ
 一式まとめて導入します。
 
 ```sh
-# 1. ダウンロード（arc/retropc.net/...にローカル保存済みならそれを使う）
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 取得（arc/ に無いときだけダウンロード）
 BASE="arc/retropc.net/x68000/software/texteditor/microemacs"
-# 無ければ:
-# curl -L --create-dirs -o "$BASE/microemacs/em_r5b.lzh" \
-#   "http://retropc.net/x68000/software/texteditor/microemacs/microemacs/em_r5b.lzh"
-# curl -L --create-dirs -o "$BASE/microemacs/em_man.lzh" \
-#   "http://retropc.net/x68000/software/texteditor/microemacs/microemacs/em_man.lzh"
-# curl -L --create-dirs -o "$BASE/sharlemacs/emr5c6b.tgz" \
-#   "http://retropc.net/x68000/software/texteditor/microemacs/sharlemacs/emr5c6b.tgz"
+URL="http://retropc.net/x68000/software/texteditor/microemacs"
+for a in microemacs/em_r5b.lzh microemacs/em_man.lzh sharlemacs/emr5c6b.tgz; do
+  [ -f "$BASE/$a" ] || curl -L --create-dirs -o "$BASE/$a" "$URL/$a"
+done
 
 # 2. 展開（unar / tar。LZH形式にはunar、TGZにはtar）
-unar -o ./em_man_extracted "$BASE/microemacs/em_man.lzh"
-unar -o ./em_r5b_extracted "$BASE/microemacs/em_r5b.lzh"
+unar -f -o ./em_man_extracted "$BASE/microemacs/em_man.lzh"
+unar -f -o ./em_r5b_extracted "$BASE/microemacs/em_r5b.lzh"
+mkdir -p ./sharlemacs_extracted
 tar xzf "$BASE/sharlemacs/emr5c6b.tgz" -C ./sharlemacs_extracted   # → ./sharlemacs_extracted/emr5c6/
 
 # 3. em_plain.rc / em_dump.rc の %dir-path、emacs.rc のsourceパスを
 #    "D:\EMACS\" → "C:\EMACS\" へ書き換える（install.doc記載の必須手順。
 #    3ファイルとも該当行はASCII文字のみなのでバイト単位置換で安全）
-#    perl -pi -e 's/D:\\EMACS\\/C:\\EMACS\\/g' em_plain.rc em_dump.rc emacs.rc
+perl -pi -e 's/D:\\EMACS\\/C:\\EMACS\\/g' \
+  ./em_r5b_extracted/em_r5b/em_plain.rc ./em_r5b_extracted/em_r5b/em_dump.rc ./em_r5b_extracted/em_r5b/emacs.rc
 
 # 4. ディレクトリ作成（hu68disk、エミュレータ停止中に実行）
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
 for d in /EMACS /EMACS/COMPLETE /EMACS/CUSTOM /EMACS/EL /EMACS/EL/DIRED /EMACS/EL/MENU \
          /EMACS/ETC /EMACS/HELP /DOC/EMACS /DOC/EMACS/SHARL; do
-  tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS "$d"
+  tools-host/hu68disk/hu68disk mkdir "$HDS" "$d"
 done
 
 # 5. ランタイム一式をコピー（em.xはSharlEMACS版に差し替え。他はMicroEMACS本体から）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./em_r5b_extracted/em_r5b/emacs.rc    /EMACS   # 編集済み
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./em_r5b_extracted/em_r5b/em_plain.rc /EMACS   # 編集済み
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./em_r5b_extracted/em_r5b/em_dump.rc  /EMACS   # 編集済み
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./sharlemacs_extracted/emr5c6/em.x    /EMACS   # SharlEMACS版
+tools-host/hu68disk/hu68disk copy "$HDS" ./em_r5b_extracted/em_r5b/emacs.rc    /EMACS   # 編集済み
+tools-host/hu68disk/hu68disk copy "$HDS" ./em_r5b_extracted/em_r5b/em_plain.rc /EMACS   # 編集済み
+tools-host/hu68disk/hu68disk copy "$HDS" ./em_r5b_extracted/em_r5b/em_dump.rc  /EMACS   # 編集済み
+tools-host/hu68disk/hu68disk copy "$HDS" ./sharlemacs_extracted/emr5c6/em.x    /EMACS   # SharlEMACS版
 for f in ./em_r5b_extracted/em_r5b/complete/*; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /EMACS/COMPLETE
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /EMACS/COMPLETE
 done
 for f in ./em_r5b_extracted/em_r5b/custom/*.el; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /EMACS/CUSTOM
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /EMACS/CUSTOM
 done
 for f in ./em_r5b_extracted/em_r5b/el/*.el; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /EMACS/EL
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /EMACS/EL
 done
 # SharlEMACS追加マクロ（html.el/zcat.el）もel直下へ
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./sharlemacs_extracted/emr5c6/html.el /EMACS/EL
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./sharlemacs_extracted/emr5c6/zcat.el /EMACS/EL
+tools-host/hu68disk/hu68disk copy "$HDS" ./sharlemacs_extracted/emr5c6/html.el /EMACS/EL
+tools-host/hu68disk/hu68disk copy "$HDS" ./sharlemacs_extracted/emr5c6/zcat.el /EMACS/EL
 for f in ./em_r5b_extracted/em_r5b/el/dired/*.el; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /EMACS/EL/DIRED
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /EMACS/EL/DIRED
 done
 for f in ./em_r5b_extracted/em_r5b/el/menu/*; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /EMACS/EL/MENU
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /EMACS/EL/MENU
 done
 for f in ./em_r5b_extracted/em_r5b/etc/*; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /EMACS/ETC
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /EMACS/ETC
 done
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./em_r5b_extracted/em_r5b/help/emacs.hlp /EMACS/HELP
+tools-host/hu68disk/hu68disk copy "$HDS" ./em_r5b_extracted/em_r5b/help/emacs.hlp /EMACS/HELP
 
 # 6. ドキュメント（MicroEMACS本体分 → \DOC\EMACS、SharlEMACS拡張分 → \DOC\EMACS\SHARL）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./em_r5b_extracted/em_r5b/readme.doc  /DOC/EMACS
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./em_r5b_extracted/em_r5b/install.doc /DOC/EMACS
+tools-host/hu68disk/hu68disk copy "$HDS" ./em_r5b_extracted/em_r5b/readme.doc  /DOC/EMACS
+tools-host/hu68disk/hu68disk copy "$HDS" ./em_r5b_extracted/em_r5b/install.doc /DOC/EMACS
 for f in ./em_r5b_extracted/em_r5b/document/*; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /DOC/EMACS
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /DOC/EMACS
 done
 for f in ./em_man_extracted/em_man/*; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /DOC/EMACS
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /DOC/EMACS
 done
 for f in README FEATURES CHANGES OCHANGES FAQ MINES; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./sharlemacs_extracted/emr5c6/$f /DOC/EMACS/SHARL
+  tools-host/hu68disk/hu68disk copy "$HDS" ./sharlemacs_extracted/emr5c6/$f /DOC/EMACS/SHARL
 done
 ```
 

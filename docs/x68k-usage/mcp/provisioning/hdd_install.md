@@ -21,6 +21,7 @@ Human68k ユーザーズマニュアル2.9節「システム、辞書ディス�
 
 | 項目 | 確認方法 |
 |------|---------|
+| 共通の前提を確認した | 作業ルート・`hu68disk`・`arc/`・展開ツール（`unar`）は[共通の前提](../../guide/software_install.md)を参照 |
 | `hu68disk` が使える | リリースZIPでは `tools-host/hu68disk/` にビルド済みの `hu68disk`（Windowsは `hu68disk.exe`）が入っている。ソースから使う場合は `tools-host/hu68disk/` で `make`（`./hu68disk` が生成される） |
 | `sram_switch` が使える（メモリ容量を変える場合のみ必須） | リリースZIPでは `tools-host/sram_switch/` にビルド済みの `sram_switch`（Windowsは `sram_switch.exe`）が入っている。ソースから使う場合は `tools-host/sram_switch/` で `make` |
 | Human68kシステムディスクイメージを入手済み | 例: `disk/HUMAN302.XDF`。著作権上リポジトリに同梱していないため、[QUICKSTART](https://github.com/TerukiYamaguchi/ix68k/blob/main/QUICKSTART.md)の「ROM・ディスクイメージを用意する」または[emulator_install.md](emulator_install.md)のStep 4-3に従いユーザー自身が用意する |
@@ -67,6 +68,10 @@ Human68k ユーザーズマニュアル2.9節「システム、辞書ディス�
 
 > 作成するディスクイメージのファイル名を教えてください（例: `SYSTEM_HD.HDS`。保存先は
 > `disk/` ディレクトリを想定しています）。
+
+macOS で `ix68k.app` を Finder から起動する利用者の場合、ix68k が読む `disk/` は
+`~/Library/Application Support/ix68k/disk/` です。以降の `disk/<Q3のファイル名>` は、そのパスに
+読み替えます。
 
 - 拡張子`.hds`/`.HDS`が無ければ補います。
 - 既存ファイルと衝突する場合は上書きしてよいか確認する（`hu68disk mkfs`はデフォルトで
@@ -256,13 +261,13 @@ MO・CD-ROMのどちらも、Human68k標準のSCSIドライバではなく汎用
 > インストールします。
 
 ```sh
-# 1. ダウンロード（arc/に既にあればスキップ。配布元サーバへの再アクセスを避ける）
-curl -L --create-dirs \
+# 1. 取得（arc/ に無いときだけダウンロード）
+[ -f "arc/retropc.net/x68000/software/disk/scsi/susie/sse_121a.lzh" ] || curl -L --create-dirs \
   -o "arc/retropc.net/x68000/software/disk/scsi/susie/sse_121a.lzh" \
   "http://retropc.net/x68000/software/disk/scsi/susie/sse_121a.lzh"
 
 # 2. 展開
-unar -e SHIFT-JIS -o ./susie_extracted \
+unar -f -e SHIFT-JIS -o ./susie_extracted \
   "arc/retropc.net/x68000/software/disk/scsi/susie/sse_121a.lzh"
 # → ./susie_extracted/ 以下に SUSIE.X ほか（susie.doc等）
 
@@ -444,7 +449,7 @@ SET FASTIO=DONE
 ## 注意事項
 
 - 本手順はSCSI HDDからの起動が動作するエミュレータ実装を前提にしている
-  （`docs/ix68k-internals/design/scsi_design.md`参照。実装・起動確認済み）。
+  （[scsi_design.md](https://github.com/TerukiYamaguchi/ix68k/blob/main/docs/ix68k-internals/design/scsi_design.md)参照。実装・起動確認済み）。
 - `hu68disk mkfs --type scsi`はXEiJ `HumanMedia.java`と同じアルゴリズムでクラスタサイズを
   容量に応じて自動選択する（データ領域のクラスタ数を65520以下に保つよう、必要なら
   1クラスタ=16KB/64KB等に拡大する）ため、実機と同様に数百MB〜2GB級のイメージも作成できます。

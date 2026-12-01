@@ -3,14 +3,14 @@ exe: HAS.X
 種別: freeware
 作者: M.Kamada（原作: Y.Nakamura「HAS.X v3.09」）
 版: HAS060.X v3.09+91 (2023-07-07)。HAS06091.LZH配布形態は"HAS060.X"だが、
-   本HDSでは"HAS.X"にリネームして導入（ユーザー指示）
+   本資料の手順では"HAS.X"にリネームして導入する
 出典: 添付README.DOC/HAS060.DOC。配布元 http://retropc.net/x68000/software/develop/as/has060/
    基本コマンドラインスイッチ(-8/-b/-c/-d/-e/-f/-g/-i/-l/-m/-o/-p/-s/-t/-u/-w/-x)は
    HAS.X v3.09本来の仕様（HAS060.DOCには差分のみ記載、本体の説明は
    Data Crystalの「X68k/Assembler」wikiを参照）
 判別: 実行ファイル名"HAS.X"はオリジナルのHAS.X v3.09（中村祐一氏作）とバイナリが異なります。
-   本HDSに導入したのはHAS060.X（68060/ColdFire対応・バグ修正・機能拡張版）をHAS.Xに
-   リネームしたもの。オリジナルHAS.X v3.09バイナリは本HDSに別途導入していない
+   本資料の手順で導入するのはHAS060.X（68060/ColdFire対応・バグ修正・機能拡張版）をHAS.Xに
+   リネームしたもの。オリジナルHAS.X v3.09バイナリは導入しない
 検証状態: ✅ 起動・アセンブル動作確認済み（オプション個別検証は未着手）
 最終更新: 2026-08-19
 ---
@@ -69,7 +69,7 @@ HAS060.X独自の追加スイッチ（`README.DOC`/`HAS060.DOC`参照、v3.09か
 | `-j[n]` | `.SET`/`.OFFSYM`によるシンボル上書きを禁止する条件を指定する |
 | `-y[0/1]` | 定義済みシンボル（`CPU`/`__HAS__`/`__HAS060__`/`__DATE__`/`__TIME__`）を有効にするか切り替える |
 
-より詳細な説明は`arc/HAS06091.LZH`同梱の`HAS060.DOC`（差分説明）・`DEBUGGED.DOC`・
+より詳細な説明は`HAS06091.LZH`同梱の`HAS060.DOC`（差分説明）・`DEBUGGED.DOC`・
 `KNOWNBUG.DOC`を参照。
 
 ---
@@ -79,24 +79,28 @@ HAS060.X独自の追加スイッチ（`README.DOC`/`HAS060.DOC`参照、v3.09か
 ### 入手先
 
 http://retropc.net/x68000/software/develop/as/has060/ から`HAS06091.LZH`（バイナリセット、v3.09+91）としてダウンロード可能です。
-**`arc/HAS06091.LZH`にローカル保存済み**（2026-08-12取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
-ソースセット`HASSRC91.LZH`・資料セット`HASDAT91.LZH`は未取得（本体実行のみに必要な
-バイナリセットのみ導入）。
+ソースセット`HASSRC91.LZH`・資料セット`HASDAT91.LZH`は導入しない（本体実行に必要な
+バイナリセットのみ導入する）。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
 
 CONFIG.SYS登録不要。PATHの通ったディレクトリ（`\BIN`等）に本体を置くだけで使えます。
-配布名`HAS060.X`だが、**ユーザー指示によりホスト側で`HAS.X`にリネームしてから導入**。
+配布名は`HAS060.X`だが、**ホスト側で`HAS.X`にリネームしてから導入する**（[[GCC.X]]の`GCC_AS=HAS`設定と合わせるため）。
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/HAS06091.LZHにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/HAS06091.LZH ./HAS06091.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/as/has060/HAS06091.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar。LZH形式）
-unar -o ./has060_extracted HAS06091.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/HAS06091.LZH ] || curl -L -o arc/HAS06091.LZH \
+  http://retropc.net/x68000/software/develop/as/has060/HAS06091.LZH
+
+# 2. 展開（LZH形式）
+unar -f -o ./has060_extracted arc/HAS06091.LZH
 # → ./has060_extracted/HAS06091/{README.DOC, HAS060.DOC, HAS060.X, DEBUGGED.DOC,
 #    KNOWNBUG.DOC, HISTORY.DOC, PROJECTS.DOC, HANOI.S, K_MACRO.MAC}
 
@@ -104,20 +108,21 @@ unar -o ./has060_extracted HAS06091.LZH
 cp ./has060_extracted/HAS06091/HAS060.X ./HAS.X
 
 # 4. HAS.XをHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./HAS.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./HAS.X /BIN
 
 # 5. ドキュメントはHDSの\DOC\HASへコピー（ix68k上で参照用）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/HAS
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/HAS
 for f in README.DOC HAS060.DOC DEBUGGED.DOC KNOWNBUG.DOC HISTORY.DOC PROJECTS.DOC; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "./has060_extracted/HAS06091/$f" /DOC/HAS
+  tools-host/hu68disk/hu68disk copy "$HDS" "./has060_extracted/HAS06091/$f" /DOC/HAS
 done
 ```
 
-`\DOC\HAS`配下（2026-08-12導入）:`README.DOC`（最初にお読み下さい）・`HAS060.DOC`
+`\DOC\HAS`配下:`README.DOC`（最初にお読み下さい）・`HAS060.DOC`
 （動作マニュアル、v3.09からの差分）・`DEBUGGED.DOC`（修正された不具合）・
 `KNOWNBUG.DOC`（既知の不具合）・`HISTORY.DOC`（更新履歴）・`PROJECTS.DOC`
 （改良構想メモ）。サンプル（`HANOI.S`/`K_MACRO.MAC`）は実行に不要のためHDSへは
-コピーしていません。
+コピーしない。
 
 ### MCP アクション（実行例）
 
@@ -131,8 +136,7 @@ run_command("HAS -o TEST.O TEST.S")    # 出力ファイル名指定
 ### 動作確認の再現手順（HAS+HLK連携テスト）
 
 HAS.X（アセンブル）→ [[HLK.R]]（リンク）→ 実行、の一連の動作を最小構成で確認する
-手順。2026-08-12にこの手順で検証済み（`\WORK\HASTEST`に成果物が残っている）。
-使用頻度が低いため詳細はここに一次情報として残し、Claudeの自動メモリには登録しません。
+手順（2026-08-12にix68kで検証）。[[LIBC]]を導入し、`AUTOEXEC.BAT`に環境変数を設定してあることが前提。
 
 #### 1. テストソースをホスト側に作成
 
@@ -159,36 +163,34 @@ msg:
 EOF
 ```
 
-`.include`はHASの環境変数`include`（`C:\INCLUDE`に設定済み、`freeware/LIBC.md`参照）
+`.include`はHASの環境変数`include`（`C:\INCLUDE`に設定する。[[LIBC]]参照）
 から`doscall.mac`を自動検索します。`DOS`マクロは`doscall.mac`内で`.dc callname`に展開
 されるだけなので、`DOS __PRINT`は旧方式の`.dc.w $ff09`と同じF-line命令を生成する
 （実際に`HELLO.o`のファイルサイズが両方式で同一(110byte)であることを確認済み）。
 
 #### 2. HDS内にディレクトリを作りソースを配置
 
-**HOSTDRV(D:)経由が簡単**（エミュレータ起動中でも使える、エミュレータ停止不要）:
+**HOSTDRV経由が簡単**（ix68k起動中でも使える。設定は[HOSTDRV ユーザーズマニュアル](../guide/hostdrv.md)参照）。
+ホスト側の`hostdrv_dir`に置いた`HELLO.S`は、HOSTDRVの割当ドライブ（以下の例では`D:`。起動時の
+表示で確認する）から直接見える:
 
 ```
-# ホスト側 tests/work/ に書いたファイルはエミュレータ内でD:¥として直接見える
-# (エミュレータ起動時ログの「HOSTDRV: <path>を公開します」がマウント元)
-```
-
-```
+run_command("MKDIR C:\WORK")
+run_command("MKDIR C:\WORK\HASTEST")
 run_command("COPY D:\HELLO.S C:\WORK\HASTEST\HELLO.S")
 ```
 
-従来通りhu68disk経由（エミュレータ停止中のみ）でも可:
+hu68disk経由（ix68k停止中のみ。[共通の前提](../guide/software_install.md)の作業ルートで実行）でも可:
 
 ```sh
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /WORK/HASTEST
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./HELLO.S /WORK/HASTEST
+tools-host/hu68disk/hu68disk list "$HDS" /WORK >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /WORK
+tools-host/hu68disk/hu68disk mkdir "$HDS" /WORK/HASTEST
+tools-host/hu68disk/hu68disk copy "$HDS" ./HELLO.S /WORK/HASTEST
 ```
 
-#### 3. エミュレータを起動（未起動の場合）
+#### 3. ix68kを起動（未起動の場合）
 
-```sh
-./build/ix68k &
-```
+ix68kを起動し、MCPで接続する（[MCPによるX68000操作](../mcp/README.md)参照）。
 
 #### 4. MCPツール（`run_command`）で現在ディレクトリ確認→移動→アセンブル・リンク・実行
 

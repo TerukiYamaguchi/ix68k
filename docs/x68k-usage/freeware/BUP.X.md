@@ -48,22 +48,25 @@ BUP <差分ファイル名>[.bfd] [オプション]
 http://retropc.net/x68000/software/tools/archiver/bdifset/ から`BdifSet.Lzh`をダウンロード可能
 （`bdif.x` `bup.x` `bfd2rx.x` `revdel.x`一式同梱）。
 
-**`arc/BdifSet.Lzh`にローカル保存済み**（2026-08-06取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
+### インストール（HDSへの導入手順）
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/BdifSet.Lzhにローカル保存済みならそれを使う）
-cp arc/BdifSet.Lzh ./BdifSet.Lzh
-# 無ければ: curl -LO http://retropc.net/x68000/software/tools/archiver/bdifset/BdifSet.Lzh
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar）
-unar -o ./bdifset_extracted BdifSet.Lzh
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/BdifSet.Lzh ] || curl -L --create-dirs -o arc/BdifSet.Lzh \
+  http://retropc.net/x68000/software/tools/archiver/bdifset/BdifSet.Lzh
+
+# 2. 展開（unar）
+unar -f -o ./bdifset_extracted arc/BdifSet.Lzh
 # → ./bdifset_extracted/BdifSet/bin/{bdif.x, bup.x, bfd2rx.x, revdel.x}
 
 # 3. bup.xをHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./bdifset_extracted/BdifSet/bin/bup.x /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./bdifset_extracted/BdifSet/bin/bup.x /BIN
 ```
 
 ### 検証メモ

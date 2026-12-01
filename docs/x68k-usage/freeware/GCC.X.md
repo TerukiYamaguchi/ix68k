@@ -76,12 +76,10 @@ GCC [-オプション...] ソースファイル
 
 http://retropc.net/x68000/software/develop/c/gcc_mariko/ から`GCC142.LZH`
 （バイナリセット）としてダウンロード可能です。
-**`arc/GCC142.LZH`にローカル保存済み**（2026-08-12取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
 ソースセット`GCC142SR.LZH`（1.3MB）は未取得（本体実行のみに必要なバイナリセットのみ導入）。
 
-### ランタイムライブラリ・環境変数（2026-08-12 導入・ix68k検証済み）
+### ランタイムライブラリ・環境変数（ix68k検証済み）
 
 `GCC.DOC`（§5 動作環境、§6 インストール）が前提としていた依存物は以下の通り対応済み:
 
@@ -91,7 +89,7 @@ retropc.netへ再度アクセスせず、まずこちらを使うこと。
 - **アセンブラ/リンカ**: [[HAS.X]]・[[HLK.R]]を使用。`VERUP.DOC`に「HAS Ver 3では
   プログラムカウンタ相対を自前で解決」する旨の記載がありHAS Ver3系との組み合わせは
   文書上サポートされています。ix68k検証でも問題なく動作。
-- **環境変数**（`AUTOEXEC.BAT`に設定済み）:
+- **環境変数**（`AUTOEXEC.BAT`に追記する）:
 
   ```
   SET include=C:\INCLUDE
@@ -132,37 +130,44 @@ GCC -O test.c -lgcc -o test.x
 経由でのみ機能し、`GCC_LINK`側に追記した引数はそのまま素通しされるだけで
 パス解決されない模様）。都度`-lgcc`をコマンドラインに指定すること。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
 
 CONFIG.SYS登録不要。PATHの通ったディレクトリ（`\BIN`等）に3本の実行ファイルを
 置くだけで使える（動作に必要な依存ライブラリは別途、上記参照）。
 
-```sh
-# 1. ダウンロード（arc/GCC142.LZHにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/GCC142.LZH ./GCC142.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/c/gcc_mariko/GCC142.LZH
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
-# 2. 展開（unar、要 brew install unar。LZH形式）
-unar -o ./gcc142_extracted GCC142.LZH
+```sh
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/GCC142.LZH ] || curl -L -o arc/GCC142.LZH \
+  http://retropc.net/x68000/software/develop/c/gcc_mariko/GCC142.LZH
+
+# 2. 展開（LZH形式）
+unar -f -o ./gcc142_extracted arc/GCC142.LZH
 # → ./gcc142_extracted/GCC142/{CHANGE.DOC, COPYING, GCC.DOC, GCC.HLP, VERUP.DOC,
 #    gcc.x, gcc_cc1.x, gcc_cpp.x}
 
 # 3. 本体3本をHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
 for f in gcc.x gcc_cc1.x gcc_cpp.x; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./gcc142_extracted/GCC142/$f /BIN
+  tools-host/hu68disk/hu68disk copy "$HDS" ./gcc142_extracted/GCC142/$f /BIN
 done
 
 # 4. ドキュメントはHDSの\DOC\GCCへコピー（ix68k上で参照用）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/GCC
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/GCC
 for f in CHANGE.DOC COPYING GCC.DOC GCC.HLP VERUP.DOC; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./gcc142_extracted/GCC142/$f /DOC/GCC
+  tools-host/hu68disk/hu68disk copy "$HDS" ./gcc142_extracted/GCC142/$f /DOC/GCC
 done
 ```
 
-`\DOC\GCC`配下（2026-08-12導入）:`GCC.DOC`（本体マニュアル）・`GCC.HLP`
+`\DOC\GCC`配下:`GCC.DOC`（本体マニュアル）・`GCC.HLP`
 （コマンドオプション早見表）・`CHANGE.DOC`（GCC X68000 tool#1からの変更点）・
 `VERUP.DOC`（バージョンアップ内容）・`COPYING`（GPLライセンス条文）。ソース
-（`GCC142SR.LZH`）は未取得のためHDSへのコピーもなし。
+（`GCC142SR.LZH`）は実行に不要のため導入しない。
 
 ### MCP アクション（ix68k検証済み）
 
@@ -175,8 +180,6 @@ run_command("GCC -O TEST.C -lgcc")      # printf等float書式を使う場合は
 `\BIN`がPATH外の場合はフルパス指定（`C:\BIN\GCC ...`）で呼び出します。
 
 ### 動作確認の再現手順（GCCフルパイプラインテスト）
-
-`\WORK\GCCTEST`に成果物が残っている（2026-08-12検証）。
 
 #### 1. テストソース
 
@@ -199,9 +202,10 @@ int main(void) {
 #### 2. HDS配置
 
 ```sh
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /WORK/GCCTEST
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./HELLO.C /WORK/GCCTEST   # printf版
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./HELLO2.C /WORK/GCCTEST # puts版
+tools-host/hu68disk/hu68disk list "$HDS" /WORK >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /WORK
+tools-host/hu68disk/hu68disk mkdir "$HDS" /WORK/GCCTEST
+tools-host/hu68disk/hu68disk copy "$HDS" ./HELLO.C /WORK/GCCTEST   # printf版
+tools-host/hu68disk/hu68disk copy "$HDS" ./HELLO2.C /WORK/GCCTEST # puts版
 ```
 
 #### 3. MCP実行
@@ -215,11 +219,11 @@ run_command("GCC -O HELLO.C -lgcc -o HELLO.X") # printf版、-lgcc必須
 run_command("HELLO")                           # → "Hello, GCC world!"
 ```
 
-いずれも`GCC_NO_XCLIB=1`が`AUTOEXEC.BAT`で有効になっている前提（本HDSは設定済み）。
+いずれも`GCC_NO_XCLIB=1`が`AUTOEXEC.BAT`で有効になっている前提。
 
 ### 検証メモ
 
-- 2026-08-12: `arc/GCC142.LZH`から`gcc.x`/`gcc_cc1.x`/`gcc_cpp.x`をHDS(`\BIN`)へ導入。
+- 2026-08-12: `GCC142.LZH`から`gcc.x`/`gcc_cc1.x`/`gcc_cpp.x`をHDS(`\BIN`)へ導入。
 - 2026-08-12: ix68kでフルパイプライン（GCC→HAS→HLK→実行）を検証。
   `GCC_NO_XCLIB=1`の発見・`-lgcc`追加が必要と判明した経緯は上記セクション参照。
   `puts`版・`printf`版とも正常動作を確認。

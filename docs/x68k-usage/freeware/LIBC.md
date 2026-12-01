@@ -36,7 +36,7 @@ exe: -（実行ファイルではなくヘッダ・ライブラリ集）
 | `libcplus.a` | C++の静的コンストラクタ/デストラクタ対応。`.ctor`/`.dtor`を使う場合は`-lcplus`でのリンクが必須で、忘れると`Using ctor/dtor without .doctor/.dodtor.`エラーになる |
 | `libtz.a` | タイムゾーン関連 |
 | `libprof.a` | プロファイリング関連 |
-| `libgnu.a` | GCCのランタイムサポート（整数⇔浮動小数点変換ヘルパーの`fixdfsi.o`/`floatsidf.o`等、C++の`new`/`delete`用`bltin_new.o`/`bltin_del.o`）。原版1.1.32Aのみに同梱でDON版パッチには含まれない（本HDSでの補完手順は後述） |
+| `libgnu.a` | GCCのランタイムサポート（整数⇔浮動小数点変換ヘルパーの`fixdfsi.o`/`floatsidf.o`等、C++の`new`/`delete`用`bltin_new.o`/`bltin_del.o`）。原版1.1.32Aのみに同梱でDON版パッチには含まれない（補完手順は後述） |
 | `libbas.a` | 原版のみに同梱（内容は未調査、DON版パッチには含まれないため補完導入） |
 | `libgcc.a` | GCC2から補完したもの。`___ltdf2`など`libgnu.a`にない浮動小数点比較ヘルパーを含み、`printf`等の書式変換で必要になる（`-lgcc`指定時のみリンクされます。詳細は後述） |
 
@@ -52,19 +52,16 @@ Unix系ツールチェインのような別建ての`crt0.o`は不要（`libc.a`
 
 http://retropc.net/x68000/software/develop/lib/libcdon/ から`libcd4.tgz`
 としてダウンロード可能（その4、2001年版）。
-**`arc/libcd4.tgz`にローカル保存済み**（2026-08-12取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
 配布は入れ子tar.gz形式（`libcd4.tgz`の中に`doc.tgz`/`include.tgz`/`lib.tgz`/`man.tgz`/
-`src.tgz`）。`src.tgz`（ソース一式、ライブラリのビルドに使用）は未取得（本体利用に
-不要なため、他ツールと同じ方針で導入していない）。
+`src.tgz`）。`src.tgz`（ソース一式、ライブラリのビルドに使用）は本体利用に不要なため導入しない。
 
-### ランタイムライブラリ`libgnu.a`（2026-08-12 追加導入・解決済み）
+### ランタイムライブラリ`libgnu.a`（原版から補完する）
 
 `README.DOC`（配布アーカイブ同梱）は「C言語やObjective-Cで使用する場合、
 `libgcc version x.xx patchlevel 6`が必要」と明記していたが、`libgcc`という名前の
 ファイルはretropc.net上ではGCC2/GCC 2.95.2系列（`g2as.x`/`g2lk.x`という別アセンブラ・
-リンカ必須、本HDSの[[HAS.X]]/[[HLK.R]]とは非互換）にのみ存在し、[[GCC.X]]（真里子版、
+リンカ必須、本資料の[[HAS.X]]/[[HLK.R]]とは非互換）にのみ存在し、[[GCC.X]]（真里子版、
 1.42ベース）用には別配布されていませんでした。
 
 調査の結果、`GCC.DOC`が要求する実体は`gnulib.a`＝**`libgnu.a`**（DON版パッチには
@@ -72,23 +69,25 @@ retropc.netへ再度アクセスせず、まずこちらを使うこと。
 ところ`fixdfsi.o`/`floatsidf.o`/`fxunsdfdi.o`等のGCC生成コード用整数⇔浮動小数点
 変換ヘルパー、`bltin_new.o`/`bltin_del.o`（C++ new/delete）を含み、GCCランタイム
 サポートライブラリそのものと確認できた。原版にのみ存在した`libbas.a`と合わせて
-`\LIB`へ追加導入済み（他のライブラリはDON版パッチの方が新しいためそちらを優先）。
+`\LIB`へ追加で導入する（他のライブラリはDON版パッチの方が新しいためそちらを優先）。
+
+下記「インストール」の手順に続けて実行します（`HDS`と`arc/`は同じものを使います）。
 
 ```sh
 # 無印LIBC 1.1.32A原版（libc32b.tgz）からlibgnu.a/libbas.aのみ抜き出す
-cp arc/libc32b.tgz ./libc32b.tgz
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/lib/libc1132a/libc32b.tgz
-mkdir libc32b_extracted && tar xzf libc32b.tgz -C libc32b_extracted
+[ -f arc/libc32b.tgz ] || curl -L -o arc/libc32b.tgz \
+  http://retropc.net/x68000/software/develop/lib/libc1132a/libc32b.tgz
+mkdir -p libc32b_extracted && tar xzf arc/libc32b.tgz -C libc32b_extracted
 chmod -R u+rwX libc32b_extracted   # アーカイブ内ディレクトリのパーミッションが実行不可のため
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS libc32b_extracted/lib/libgnu.a /LIB
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS libc32b_extracted/lib/libbas.a /LIB
+tools-host/hu68disk/hu68disk copy "$HDS" libc32b_extracted/lib/libgnu.a /LIB
+tools-host/hu68disk/hu68disk copy "$HDS" libc32b_extracted/lib/libbas.a /LIB
 ```
 
 C++で使う場合はさらに`HAS060 v3.09+85+14[g2as]`・`HLK evolution v3.01+12[g2lk]`・
-改造版`gcc 2.6.3`が必要（本HDSの[[HAS.X]]/[[HLK.R]]はバージョンが異なる可能性があり
+改造版`gcc 2.6.3`が必要（本資料の[[HAS.X]]/[[HLK.R]]はバージョンが異なる可能性があり
 未確認。C++は今回の導入目的外）。
 
-#### `libgnu.a`だけでは不足していた分（`libgcc.a`をGCC2から補完、2026-08-12）
+#### `libgnu.a`だけでは不足する分（`libgcc.a`をGCC2から補完する）
 
 ix68kで[[GCC.X]]から`printf`を使うプログラムをコンパイル・リンクしたところ、
 `_doprnt.o`（`libc.a`内、printf系列の実装）が浮動小数点比較ヘルパー`___ltdf2`を
@@ -102,72 +101,80 @@ ix68kで[[GCC.X]]から`printf`を使うプログラムをコンパイル・リ�
 （客観的なオブジェクト形式の互換性をix68kテストで確認）。
 
 ```sh
-cp arc/G3_20.LZH ./G3_20.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/c/gcc2/G3_20.LZH
-unar -o ./g3_20_extracted G3_20.LZH
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./g3_20_extracted/G3_20/libgcc.a /LIB
+[ -f arc/G3_20.LZH ] || curl -L -o arc/G3_20.LZH \
+  http://retropc.net/x68000/software/develop/c/gcc2/G3_20.LZH
+unar -f -o ./g3_20_extracted arc/G3_20.LZH
+tools-host/hu68disk/hu68disk copy "$HDS" ./g3_20_extracted/G3_20/libgcc.a /LIB
 ```
 
 使用時は`GCC`コマンドラインに`-lgcc`を追加する（`GCC_LINK`環境変数への埋め込みでは
 機能しませんでした。詳細は`freeware/GCC.X.md`「`printf`等の浮動小数点書式を使う場合は
 `-lgcc`が追加で必要」参照）。`libgccsx.a`（同梱、SX-Window版）は未使用・未導入。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
 
 CONFIG.SYS登録不要。ヘッダ・ライブラリを所定の場所に置き、環境変数で参照先を
-指定する（後述）。
+指定する（後述）。続けて上記の`libgnu.a`/`libbas.a`と`libgcc.a`も導入する。
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/libcd4.tgzにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/libcd4.tgz ./libcd4.tgz
-# 無ければ: curl -LO http://retropc.net/x68000/software/develop/lib/libcdon/libcd4.tgz
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（入れ子tar.gz。ホスト側でtar/gzip、または`unar`で一括展開可）
-mkdir libcd4_extracted && tar xzf libcd4.tgz -C libcd4_extracted
-cd libcd4_extracted
-for f in include lib man doc; do mkdir -p "$f" && tar xzf "$f.tgz" -C "$f"; done
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/libcd4.tgz ] || curl -L -o arc/libcd4.tgz \
+  http://retropc.net/x68000/software/develop/lib/libcdon/libcd4.tgz
+
+# 2. 展開（入れ子tar.gz）
+mkdir -p libcd4_extracted && tar xzf arc/libcd4.tgz -C libcd4_extracted
+chmod -R u+rwX libcd4_extracted   # アーカイブ内ディレクトリのパーミッションが実行不可のため
+for f in include lib man doc; do
+  mkdir -p "libcd4_extracted/$f" && tar xzf "libcd4_extracted/$f.tgz" -C "libcd4_extracted/$f"
+done
+chmod -R u+rwX libcd4_extracted
 # → include/libc-d4/include/*.h（115本）+ include/libc-d4/include/sys/*.h（43本）
 #   + doscall.mac/iocscall.mac/doscall.equ
 # → lib/libc-d4/lib/*.a（libc.a等11本）
 # → man/libc-d4/man/<category>/*.3（19カテゴリ、計120本）
 # → doc/libc-d4/doc/*（USAGE.DOC/LIBRARIES/OPTION等24本）
-# 注: アーカイブ内のディレクトリはパーミッションが実行不可(drw-r--r--)で
-#   固められているため、`chmod -R u+rwX`で読み取り可能にしてから中を辿ること
 
 # 3. ヘッダをHDSの\INCLUDEへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /INCLUDE
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /INCLUDE/sys
+tools-host/hu68disk/hu68disk mkdir "$HDS" /INCLUDE
+tools-host/hu68disk/hu68disk mkdir "$HDS" /INCLUDE/sys
 for f in libcd4_extracted/include/libc-d4/include/*.h \
          libcd4_extracted/include/libc-d4/include/*.mac \
          libcd4_extracted/include/libc-d4/include/*.equ; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /INCLUDE
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /INCLUDE
 done
 for f in libcd4_extracted/include/libc-d4/include/sys/*.h; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /INCLUDE/sys
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /INCLUDE/sys
 done
 
 # 4. ライブラリをHDSの\LIBへコピー
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /LIB
+tools-host/hu68disk/hu68disk mkdir "$HDS" /LIB
 for f in libcd4_extracted/lib/libc-d4/lib/*.a; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /LIB
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /LIB
 done
 
 # 5. ドキュメント・manをHDSの\DOC\LIBCへコピー
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/LIBC
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/LIBC
 for f in libcd4_extracted/doc/libc-d4/doc/*; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" /DOC/LIBC
+  tools-host/hu68disk/hu68disk copy "$HDS" "$f" /DOC/LIBC
 done
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/LIBC/MAN
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/LIBC/MAN
 for d in libcd4_extracted/man/libc-d4/man/*/; do
   cat=$(basename "$d" | tr '[:lower:]' '[:upper:]')
-  tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS "/DOC/LIBC/MAN/$cat"
+  tools-host/hu68disk/hu68disk mkdir "$HDS" "/DOC/LIBC/MAN/$cat"
   for f in "$d"*; do
-    tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "$f" "/DOC/LIBC/MAN/$cat"
+    tools-host/hu68disk/hu68disk copy "$HDS" "$f" "/DOC/LIBC/MAN/$cat"
   done
 done
 ```
 
-### ディレクトリ構成（本HDS導入結果）
+### ディレクトリ構成（導入結果）
 
 | パス | 内容 | ファイル数 |
 |------|------|-----------|
@@ -180,7 +187,7 @@ done
 `\DOC\LIBC\MAN`はオリジナルLIBCから変更・新規追加された関数のみのマニュアルであり
 （`README.DOC`に明記）、C標準関数の網羅的なリファレンスではない点に注意。
 
-### 環境変数（[[GCC.X]]・[[HAS.X]]・[[HLK.R]]から参照される設定、`AUTOEXEC.BAT`に設定済み）
+### 環境変数（[[GCC.X]]・[[HAS.X]]・[[HLK.R]]から参照される設定、`AUTOEXEC.BAT`に追記する）
 
 ```
 SET include=C:\INCLUDE
@@ -196,7 +203,7 @@ SET DOSEQU=C:\INCLUDE\doscall.equ
 
 ### 検証メモ
 
-- 2026-08-12: `arc/libcd4.tgz`から`\INCLUDE`（158ファイル）・`\LIB`（11ファイル）・
+- 2026-08-12: `libcd4.tgz`から`\INCLUDE`（158ファイル）・`\LIB`（11ファイル）・
   `\DOC\LIBC`（24ファイル）・`\DOC\LIBC\MAN`（19カテゴリ、120ファイル）を導入済み。
 - 2026-08-12: `README.DOC`が要求する`libgcc`相当の実体が`libgnu.a`（DON版パッチには
   なく原版1.1.32Aのみに同梱）と判明。`arc/libc32b.tgz`から`libgnu.a`・`libbas.a`を

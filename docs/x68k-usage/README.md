@@ -56,7 +56,7 @@ MZPは常駐型ではないため、AUTOEXEC.BATには登録しない（演奏�
 [mcp/provisioning/sound_driver_install.md](mcp/provisioning/sound_driver_install.md)
 「Step 5-2」を参照。
 
-### 開発環境一式（C言語クロス開発環境）
+### 開発環境一式（C言語ネイティブ開発環境）
 
 | 順序 | ソフト | マニュアル | 役割 |
 |------|--------|-----------|------|

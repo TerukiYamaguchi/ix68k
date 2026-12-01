@@ -28,9 +28,10 @@ HDDイメージ自体の作成は本手順のスコープ外（[hdd_install.md](
 | 項目 | 確認方法 |
 |------|---------|
 | Human68kが起動する`.HDS`を用意済み | 例: `disk/SYSTEM_HD.HDS`。無ければ[hdd_install.md](hdd_install.md)を先に実施 |
+| 共通の前提を確認した | 作業ルート・`hu68disk`・変数`HDS`・`arc/`・展開ツールは[共通の前提](../../guide/software_install.md)を参照 |
 | `hu68disk` が使える | リリースZIPでは `tools-host/hu68disk/` にビルド済みの `hu68disk`（Windowsは `hu68disk.exe`）が入っている。ソースから使う場合は `tools-host/hu68disk/` で `make`（`./hu68disk` が生成される） |
 | `unar` を導入済み | macOSは `brew install unar`、Linuxはディストリビューションのパッケージ（例: `apt install unar`）。**LZH展開に`lha`を使わない**（Shift-JIS特殊文字を含むファイル名で失敗する） |
-| エミュレータをビルド済み | Step 6の起動確認で使います。未ビルドなら[ビルド・実行手順](https://github.com/TerukiYamaguchi/ix68k/blob/main/docs/ix68k-internals/build.md)を参照 |
+| ix68kを用意済み | Step 6の起動確認で使います。リリースZIPの`ix68k`をそのまま使えます。ソースから使う場合は[ビルド・実行手順](https://github.com/TerukiYamaguchi/ix68k/blob/main/docs/ix68k-internals/build.md)を参照 |
 | （Step 3のパッチ適用時のみ）`BUP.X`が対象HDSの`\BIN`に導入済み | [../../freeware/BUP.X.md](../../freeware/BUP.X.md)。バイナリ差分パッチをX68000上で適用するために必要 |
 
 **hu68diskによるHDS書き込みはエミュレータ停止中に行うこと**（起動中に書き換えると
@@ -52,7 +53,8 @@ HDDイメージ自体の作成は本手順のスコープ外（[hdd_install.md](
 > どのディスクイメージへインストールしますか？（既定: `disk/SYSTEM_HD.HDS`）
 
 - 未回答・「おまかせ」等なら `disk/SYSTEM_HD.HDS` を採用します。
-- 以降の手順の`<HDS>`をこの回答で置き換えます。ドライブレターが`C:`でない場合は
+- この回答をシェル変数`HDS`に設定します（例: `HDS=disk/SYSTEM_HD.HDS`）。以降の手順は
+  `"$HDS"`で参照します。ドライブレターが`C:`でない場合は
   Step 5のパス表記も読み替えること。
 
 ### Q2. AUTOEXEC.BATへの常駐登録
@@ -71,23 +73,24 @@ HDDイメージ自体の作成は本手順のスコープ外（[hdd_install.md](
 配布元: http://retropc.net/x68000/software/sound/adpcm/pcm8a/ （X68000 LIBRARY、version 1.02）。
 
 ```sh
-# 1. ダウンロード（arc/ に既にあればスキップする。配布元サーバへの再アクセスを避ける）
-curl -L --create-dirs \
+# 1. 取得（arc/ に無いときだけダウンロード）
+[ -f "arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh" ] || curl -L --create-dirs \
   -o "arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh" \
   "http://retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh"
 
 # 2. 展開
-unar -e SHIFT-JIS -o ./pcm8a_extracted \
+unar -f -e SHIFT-JIS -o ./pcm8a_extracted \
   "arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh"
 # → ./pcm8a_extracted/pcm8a102/{PCM8A.X, PCM8A.DOC, PCM8ATEC.DOC, PCM8AVUP.DOC, PCM8A102.HAS}
 
 # 3. 本体を \BIN へ
-tools-host/hu68disk/hu68disk copy <HDS> ./pcm8a_extracted/pcm8a102/PCM8A.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./pcm8a_extracted/pcm8a102/PCM8A.X /BIN
 
 # 4. ドキュメントを \DOC\PCM8A\ へ（ソース PCM8A102.HAS は転送しない）
-tools-host/hu68disk/hu68disk mkdir <HDS> /DOC/PCM8A
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/PCM8A
 for f in PCM8A.DOC PCM8ATEC.DOC PCM8AVUP.DOC; do
-  tools-host/hu68disk/hu68disk copy <HDS> "./pcm8a_extracted/pcm8a102/$f" /DOC/PCM8A
+  tools-host/hu68disk/hu68disk copy "$HDS" "./pcm8a_extracted/pcm8a102/$f" /DOC/PCM8A
 done
 ```
 
@@ -98,16 +101,16 @@ done
 配布元: http://retropc.net/x68000/software/sound/zmusic/zmusic2/ （X68000 LIBRARY）。
 
 ```sh
-# 1. ダウンロード（arc/ZMSC208X.LZH・arc/zm208e.lzh に既にあればスキップ）
-curl -L -o arc/ZMSC208X.LZH \
+# 1. 取得（arc/ に無いときだけダウンロード）
+[ -f arc/ZMSC208X.LZH ] || curl -L --create-dirs -o arc/ZMSC208X.LZH \
   "http://retropc.net/x68000/software/sound/zmusic/zmusic2/ZMSC208X.LZH"
 
 # 2. 展開
-unar -o ./zmusic_x_extracted arc/ZMSC208X.LZH
+unar -f -o ./zmusic_x_extracted arc/ZMSC208X.LZH
 # → ./zmusic_x_extracted/ZMSC208X/{ZMUSIC.X, ZMSC.X, ZPCNV.R, ZP.R, ZVT.X, ...}
 
 # 3. 本体を \BIN へ（同梱ツールZMSC.X/ZPCNV.R/ZP.R/ZVT.Xも同様にコピーしてよい）
-tools-host/hu68disk/hu68disk copy <HDS> ./zmusic_x_extracted/ZMSC208X/ZMUSIC.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./zmusic_x_extracted/ZMSC208X/ZMUSIC.X /BIN
 ```
 
 ### Step 3-2（任意）: 2.08e パッチを適用する
@@ -125,16 +128,17 @@ tools-host/hu68disk/hu68disk copy <HDS> ./zmusic_x_extracted/ZMSC208X/ZMUSIC.X /
 
 ## Step 4: MZP.X 一式を導入する
 
-**配布元URLが不明**なため、リポジトリ内アーカイブ
-`arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH`（rel.4bテスト版）を使います。
+**配布元URLが不明**なため、メンテナ手元のアーカイブコレクション由来の
+`arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH`（rel.4bテスト版）を使います（リリースZIP・
+リポジトリには含まれていません）。
 無い場合はユーザーに入手方法を確認すること（記憶で配布元URLを埋めない）。
 
 ```sh
-unar -e SHIFT-JIS -o ./mzp_extracted arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH
+unar -f -e SHIFT-JIS -o ./mzp_extracted arc/x68tools/SOUND/ZMUSIC/MZP/MZP04B_T.LZH
 # → ./mzp_extracted/MZP04B_T/{MZP.x, MXtoZ.x, NDtoZ.x, RCtoZ.x, MLtoZ.x, SDtoZ.x, README}
 
 for f in MZP.x MXtoZ.x NDtoZ.x RCtoZ.x MLtoZ.x SDtoZ.x; do
-  tools-host/hu68disk/hu68disk copy <HDS> "./mzp_extracted/MZP04B_T/$f" /BIN
+  tools-host/hu68disk/hu68disk copy "$HDS" "./mzp_extracted/MZP04B_T/$f" /BIN
 done
 ```
 
@@ -157,7 +161,7 @@ MDF/ZDF形式（圧縮された演奏データ）を扱う場合は別途`lzz.r`
 CRLF注意も参照）。追記位置は**EOFマーカー`$1A`の直前**。
 
 ```sh
-tools-host/hu68disk/hu68disk extract <HDS> /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp
+tools-host/hu68disk/hu68disk extract "$HDS" /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp
 
 python3 - <<'PY'
 data = open("./AUTOEXEC.BAT.tmp", "rb").read()
@@ -167,10 +171,10 @@ assert i != -1, "EOFマーカーが見つからない"
 open("./AUTOEXEC.BAT.tmp", "wb").write(data[:i] + b"PCM8A\r\nZMUSIC\r\n" + data[i:])
 PY
 
-tools-host/hu68disk/hu68disk copy <HDS> ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
+tools-host/hu68disk/hu68disk copy "$HDS" ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
 ```
 
-書き戻し後の末尾は次のようになる（`hu68disk extract <HDS> /AUTOEXEC.BAT /dev/stdout | cat -v`
+書き戻し後の末尾は次のようになる（`hu68disk extract "$HDS" /AUTOEXEC.BAT /dev/stdout | cat -v`
 で確認できます。`^M`=CR、`^Z`=EOFマーカー）:
 
 ```
@@ -192,12 +196,12 @@ DEVICE    = ¥SYS¥OPMDRV3.X #180 /P64 /OPM
 ```
 
 ```sh
-tools-host/hu68disk/hu68disk extract <HDS> /CONFIG.SYS ./CONFIG.SYS.tmp
+tools-host/hu68disk/hu68disk extract "$HDS" /CONFIG.SYS ./CONFIG.SYS.tmp
 # CRLFを保ったままOPMDRV3を含む行だけ落とす（Pythonワンライナー等で）:
 #   data = open("./CONFIG.SYS.tmp","rb").read()
 #   kept = [ln for ln in data.split(b"\r\n") if b"OPMDRV3" not in ln.upper()]
 #   open("./CONFIG.SYS.tmp","wb").write(b"\r\n".join(kept))
-tools-host/hu68disk/hu68disk copy <HDS> ./CONFIG.SYS.tmp /CONFIG.SYS
+tools-host/hu68disk/hu68disk copy "$HDS" ./CONFIG.SYS.tmp /CONFIG.SYS
 ```
 
 改行はCRLFのまま保つこと（行の分割・結合を`\r\n`で行えば維持される）。EOFマーカー`$1A`は

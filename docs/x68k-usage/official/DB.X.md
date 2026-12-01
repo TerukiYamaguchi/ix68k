@@ -217,21 +217,26 @@ DB [<スイッチ>] [<ファイル名>] [<コマンドライン>] ↵
   XCシステムディスク1 (2000/04/15)）をダウンロード。`/BIN/DB.X`として収録されています。
   ページはShift_JIS・httpのみ（httpsは証明書の検証に失敗するため、
   `http://`のURLで取得する）。
-- **`arc/XC2101.LZH`にローカル保存済み**（2026-08-14取得）。再検証時は再ダウンロードせず
-  これを使うこと。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/XC2101.LZHにローカル保存済みならそれを使う）
-curl -L -O "http://retropc.net/x68000/software/sharp/xc21/XC2101.LZH"
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar）
-unar -o ./XC2101_extracted XC2101.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/XC2101.LZH ] || curl -L -o arc/XC2101.LZH \
+  "http://retropc.net/x68000/software/sharp/xc21/XC2101.LZH"
+
+# 2. 展開（unar）
+unar -f -o ./XC2101_extracted arc/XC2101.LZH
 # → ./XC2101_extracted/XC2101/BIN/DB.X
 
 # 3. DB.XをHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./arc/XC2101_extracted/XC2101/BIN/DB.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./XC2101_extracted/XC2101/BIN/DB.X /BIN
 ```
 
 `\BIN`に置くだけで追加設定なしに起動できる（環境変数等の設定は不要）。

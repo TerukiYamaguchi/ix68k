@@ -77,34 +77,38 @@ http://retropc.net/x68000/software/disk/filename/twentyone/ から `tw136c14.lzh
 収録物: `TwentyOne.x` / `VTwentyOne.x`（VFAT拡張ファイル名参照対応版）/ `VTwentyOne.doc` /
 `Source.LZH`（ソース一式、基本版の使用法ドキュメント`TwentyOne.doc`・`readme.doc`はここに同梱）。
 
-**`arc/retropc.net/x68000/software/disk/filename/twentyone/tw136c14.lzh` にローカル保存済み**
-（2026-08-24取得）。再インストール・再検証時はretropc.netへ再アクセスせずこちらを使います。
+### インストール（HDSへの導入手順）
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
 # 1. ダウンロード（arc/ に無い場合のみ）
-curl -L --create-dirs \
+[ -f "arc/retropc.net/x68000/software/disk/filename/twentyone/tw136c14.lzh" ] || curl -L --create-dirs \
   -o "arc/retropc.net/x68000/software/disk/filename/twentyone/tw136c14.lzh" \
   "http://retropc.net/x68000/software/disk/filename/twentyone/tw136c14.lzh"
 
-# 2. 展開（unar、要 brew install unar）
-unar -o ./twentyone_out \
+# 2. 展開（unar）
+unar -f -o ./twentyone_out \
   "arc/retropc.net/x68000/software/disk/filename/twentyone/tw136c14.lzh"
 # → ./twentyone_out/TW136C14/{TwentyOne.x, VTwentyOne.x, VTwentyOne.doc, Source.LZH}
-# 基本版の使用法ドキュメントは Source.LZH 内: unar -o ./source_out ./twentyone_out/TW136C14/Source.LZH
+# 基本版の使用法ドキュメントは Source.LZH 内にある
+unar -f -o ./source_out ./twentyone_out/TW136C14/Source.LZH
 
 # 3. 本体をHDSの\SYSへコピー（CONFIG.SYSデバイスドライバとして登録するため\BINでなく\SYS）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./twentyone_out/TW136C14/TwentyOne.x /SYS
+tools-host/hu68disk/hu68disk copy "$HDS" ./twentyone_out/TW136C14/TwentyOne.x /SYS
 
 # 4. ドキュメントを\DOC\TWENTYONE\へ配置
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/TWENTYONE
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./source_out/Source/TwentyOne.doc /DOC/TWENTYONE
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/TWENTYONE
+tools-host/hu68disk/hu68disk copy "$HDS" ./source_out/Source/TwentyOne.doc /DOC/TWENTYONE
 
 # 5. CONFIG.SYSへ登録（HOSTDRV.SYSの後に追記。オプションなし＝既定の+Tで21文字認識のみ有効）
-tools-host/hu68disk/hu68disk extract disk/SYSTEM_HD.HDS /CONFIG.SYS ./CONFIG.SYS.tmp
+tools-host/hu68disk/hu68disk extract "$HDS" /CONFIG.SYS ./CONFIG.SYS.tmp
 # 末尾（EOFマーカー$1Aの直前）に "DEVICE    = \SYS\TwentyOne.x\r\n" をCRLFで追記してから書き戻す
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./CONFIG.SYS.tmp /CONFIG.SYS
+tools-host/hu68disk/hu68disk copy "$HDS" ./CONFIG.SYS.tmp /CONFIG.SYS
 ```
 
 オプションなし（デフォルト`+T`のみ）で導入しています。`+C`（大文字小文字区別）や`+P`

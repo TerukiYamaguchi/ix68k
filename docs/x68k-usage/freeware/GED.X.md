@@ -70,10 +70,15 @@ make            # m68k-xelf-gcc → elf2x68k.py → GED.X
 
 ### インストール（HDSへの配置）
 
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
+
 クロスビルド版をhu68disk経由で配置する場合:
 
 ```sh
-tools-host/hu68disk/hu68disk copy <対象HDS> tools-x68k/ged/GED.X BIN/GED.X
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
+tools-host/hu68disk/hu68disk copy "$HDS" tools-x68k/ged/GED.X BIN/GED.X
 ```
 
 稼働中のHDSへ直接書き込んだ場合、Human68k側のFATキャッシュには反映されないため

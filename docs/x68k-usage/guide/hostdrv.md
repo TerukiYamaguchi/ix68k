@@ -32,10 +32,12 @@ ix68k を終了してから再起動します。空の値、または存在し�
 
 ## 3. ゲスト側への導入
 
-ビルド済みの `HOSTDRV.SYS` を、起動ディスクの `\SYS` へコピーします。
+ビルド済みの `HOSTDRV.SYS` を、起動ディスクの `\SYS` へコピーします。コマンドを実行する場所と
+変数 `HDS` は [共通の前提](software_install.md) を参照してください。
 
 ```sh
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS \
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+tools-host/hu68disk/hu68disk copy "$HDS" \
   tools-x68k/hostdrv/HOSTDRV.SYS /SYS
 ```
 

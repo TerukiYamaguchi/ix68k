@@ -92,32 +92,35 @@ http://retropc.net/x68000/software/sound/zmusic/zmusic2/ から以下3アーカ�
 - `ZMSC2MAN.LZH` … マニュアル（`ZM0.MAN`〜`ZM16.MAN`等、テキスト形式）
 - `zm208e.lzh` … 2.08→2.08e バイナリ差分パッチ（68040/68060コピーバックキャッシュ対応。**適用済み**、[BUP.X](BUP.X.md)で適用）
 
-**`arc/ZMSC208X.LZH` `arc/ZMSC208S.LZH` `arc/ZMSC2MAN.LZH` `arc/zm208e.lzh`にローカル保存済み**
-（2026-08-06取得）。再検証・再インストール時はretropc.netへ再度アクセスせず、まずこちらを使うこと。
-
 ソースコード・マニュアルは`extern/zmusic/`に展開済み（gitignore対象、参照用）。
 マニュアル（`ZMSC2MAN.LZH`）はファイル名にShift-JIS文字を含むため、展開時は
 `unar -encoding Shift_JIS`を指定すること（省略すると`ZM14図１.PIC`
 `用語解説.MAN`が文字化けする）。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
-# 1. ダウンロード（arc/ZMSC208X.LZHにローカル保存済みならそれを使う）
-cp arc/ZMSC208X.LZH ./ZMSC208X.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/sound/zmusic/zmusic2/ZMSC208X.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar）
-unar -o ./zmusic_x_extracted ZMSC208X.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/ZMSC208X.LZH ] || curl -L --create-dirs -o arc/ZMSC208X.LZH \
+  http://retropc.net/x68000/software/sound/zmusic/zmusic2/ZMSC208X.LZH
+
+# 2. 展開（unar）
+unar -f -o ./zmusic_x_extracted arc/ZMSC208X.LZH
 # → ./zmusic_x_extracted/ZMSC208X/{ZMUSIC.X, ZMSC.X, ZVT.X, ...}
 
 # 3. ZMUSIC.XをHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./zmusic_x_extracted/ZMSC208X/ZMUSIC.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./zmusic_x_extracted/ZMSC208X/ZMUSIC.X /BIN
 
 # 4. AUTOEXEC.BATへ常駐登録（オプションなし、末尾に追記）
-tools-host/hu68disk/hu68disk extract disk/SYSTEM_HD.HDS /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp
+tools-host/hu68disk/hu68disk extract "$HDS" /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp
 # 末尾（EOFマーカー$1Aの直前）に "ZMUSIC.X\r\n" を追記してから書き戻す
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
+tools-host/hu68disk/hu68disk copy "$HDS" ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
 ```
 
 ### 2.08e パッチ適用手順（[BUP.X](BUP.X.md)使用）
@@ -133,10 +136,10 @@ ix68k内で実行する必要がある（`bup.x`はX68000実行ファイルの�
 
 ```sh
 # 1. ホスト側: HDS内の作業ディレクトリへZMUSIC.XとZMUSIC.BFDを配置（エミュレータ停止中）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /TMP
-tools-host/hu68disk/hu68disk extract disk/SYSTEM_HD.HDS /BIN/ZMUSIC.X ./ZMUSIC_OLD.X
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./ZMUSIC_OLD.X /TMP/ZMUSIC.X
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS <zm208e展開先>/ZMUSIC.BFD /TMP
+tools-host/hu68disk/hu68disk list "$HDS" /TMP >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /TMP
+tools-host/hu68disk/hu68disk extract "$HDS" /BIN/ZMUSIC.X ./ZMUSIC_OLD.X
+tools-host/hu68disk/hu68disk copy "$HDS" ./ZMUSIC_OLD.X /TMP/ZMUSIC.X
+tools-host/hu68disk/hu68disk copy "$HDS" <zm208e展開先>/ZMUSIC.BFD /TMP
 # bup.xは /BIN に既にインストール済みならそちらを使う（PATH経由）
 ```
 

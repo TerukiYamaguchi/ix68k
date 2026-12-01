@@ -64,24 +64,28 @@ zx [-[xetc[012]]lv1amnip[sw]] [-b path] zipfile [extfile [...]]
 ### 入手先
 
 http://retropc.net/x68000/software/tools/archiver/zx/ から`ZXR120FS.LZH`としてダウンロード可能（v1.20 正式公開版、ソースあり）。
-**`arc/ZXR120FS.LZH`にローカル保存済み**（2026-07-30取得）。再検証・再インストール時は
-retropc.netへ再度アクセスせず、まずこちらを使うこと。
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+### インストール（HDSへの導入手順）
+
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 CONFIG.SYS登録不要。PATHの通ったディレクトリ（`\BIN`等）に`zx.r`本体を置くだけで`zx`コマンドとして使えます。
 
 ```sh
-# 1. ダウンロード（arc/ZXR120FS.LZHにローカル保存済みならそれを使い、再ダウンロードしない）
-cp arc/ZXR120FS.LZH ./ZXR120FS.LZH
-# 無ければ: curl -LO http://retropc.net/x68000/software/tools/archiver/zx/ZXR120FS.LZH
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
 
-# 2. 展開（unar、要 brew install unar。LZH形式）
-unar -o ./zx_extracted ZXR120FS.LZH
+# 1. 取得（arc/ に無いときだけダウンロード）
+mkdir -p arc
+[ -f arc/ZXR120FS.LZH ] || curl -L --create-dirs -o arc/ZXR120FS.LZH \
+  http://retropc.net/x68000/software/tools/archiver/zx/ZXR120FS.LZH
+
+# 2. 展開（unar。LZH形式）
+unar -f -o ./zx_extracted arc/ZXR120FS.LZH
 # → ./zx_extracted/ZXR120FS/{ChangeLog.120, zx.hed, zx.1, zx.r, zx.has}
 
 # 3. 本体(zx.r)のみをHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./zx_extracted/ZXR120FS/zx.r /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./zx_extracted/ZXR120FS/zx.r /BIN
 ```
 
 `zx.1`（マニュアル）・`zx.has`（ソース）・`ChangeLog.120`・`zx.hed`は実行に不要のためHDSへはコピーしません。

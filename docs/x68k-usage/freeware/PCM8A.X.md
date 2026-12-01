@@ -104,36 +104,39 @@ http://retropc.net/x68000/software/sound/adpcm/pcm8a/ から `pcm8a102.lzh`（93
 収録物は `PCM8A.X` / `PCM8A.DOC` / `PCM8ATEC.DOC`（テクニカル資料）/ `PCM8AVUP.DOC`
 （クロックアップ・動作基準周波数）/ `PCM8A102.HAS`（ソース）。
 
-**`arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh` にローカル保存済み**
-（2026-08-18取得）。再インストール・再検証時はretropc.netへ再アクセスせずこちらを使います。
+### インストール（HDSへの導入手順）
 
-### インストール（SYSTEM_HD.HDSへの導入手順）
+コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
+変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
 
 ```sh
+HDS=disk/SYSTEM_HD.HDS   # 書き込み先のHDSに合わせる
+
 # 1. ダウンロード（arc/ に無い場合のみ。あるならこの手順は飛ばす）
-curl -L --create-dirs \
+[ -f "arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh" ] || curl -L --create-dirs \
   -o "arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh" \
   "http://retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh"
 
-# 2. 展開（unar、要 brew install unar）
-unar -e SHIFT-JIS -o ./pcm8a_extracted \
+# 2. 展開（unar）
+unar -f -e SHIFT-JIS -o ./pcm8a_extracted \
   "arc/retropc.net/x68000/software/sound/adpcm/pcm8a/pcm8a102.lzh"
 # → ./pcm8a_extracted/pcm8a102/{PCM8A.X, PCM8A.DOC, PCM8ATEC.DOC, PCM8AVUP.DOC, PCM8A102.HAS}
 
 # 3. 本体をHDSの\BINへコピー（hu68disk、エミュレータ停止中に実行）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./pcm8a_extracted/pcm8a102/PCM8A.X /BIN
+tools-host/hu68disk/hu68disk copy "$HDS" ./pcm8a_extracted/pcm8a102/PCM8A.X /BIN
 
 # 4. ドキュメントを\DOC\PCM8A\へ配置（ソース PCM8A102.HAS は除く）
-tools-host/hu68disk/hu68disk mkdir disk/SYSTEM_HD.HDS /DOC/PCM8A
+tools-host/hu68disk/hu68disk list "$HDS" /DOC >/dev/null 2>&1 || tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC
+tools-host/hu68disk/hu68disk mkdir "$HDS" /DOC/PCM8A
 for f in PCM8A.DOC PCM8ATEC.DOC PCM8AVUP.DOC; do
-  tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS "./pcm8a_extracted/pcm8a102/$f" /DOC/PCM8A
+  tools-host/hu68disk/hu68disk copy "$HDS" "./pcm8a_extracted/pcm8a102/$f" /DOC/PCM8A
 done
 
 # 5. AUTOEXEC.BATへ常駐登録（オプションなし。ZMUSIC.Xより先に常駐させるため
 #    "PCM8A" は "ZMUSIC" より前の行に置く）
-tools-host/hu68disk/hu68disk extract disk/SYSTEM_HD.HDS /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp
+tools-host/hu68disk/hu68disk extract "$HDS" /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp
 # 末尾（EOFマーカー$1Aの直前）に "PCM8A\r\n" を追記してから書き戻す（改行はCRLF）
-tools-host/hu68disk/hu68disk copy disk/SYSTEM_HD.HDS ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
+tools-host/hu68disk/hu68disk copy "$HDS" ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
 ```
 
 AUTOEXEC.BATにはオプションなしで`PCM8A`→`ZMUSIC`の順に登録している（[ZMUSIC.X](ZMUSIC.X.md)が
