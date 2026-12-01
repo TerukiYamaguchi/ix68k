@@ -36,6 +36,8 @@ command -v elf2x68k.py
 
 Linux（WSL2 上の Ubuntu を含む）では、[elf2x68k の公式 Releases](https://github.com/yunkya2/elf2x68k/releases)
 から Linux 用アーカイブ（`elf2x68k-Linux-<版>.tar.bz2`）を取得します。配布バイナリは x86_64 用です。
+版 20261024 のバイナリは glibc 2.38 以降を必要とします（`ldd --version` で確認できます）。Ubuntu 22.04
+（glibc 2.35）では `version 'GLIBC_2.38' not found` で起動しないため、Ubuntu 24.04 以降を使います。
 
 1. `make` と Python 3 を導入します。Debian / Ubuntu では次のとおりです。
 

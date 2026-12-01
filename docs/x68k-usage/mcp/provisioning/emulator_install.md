@@ -145,9 +145,8 @@ mkdir -p arc/retropc.net/x68000/software/sharp/x68bios
   curl -L -o arc/retropc.net/x68000/software/sharp/x68bios/X68BIOSX.LZH \
     "http://retropc.net/x68000/software/sharp/x68bios/X68BIOSX.LZH"
 
-mkdir -p /tmp/x68biosx_extract && cd /tmp/x68biosx_extract && \
-  unar -f -D arc/retropc.net/x68000/software/sharp/x68bios/X68BIOSX.LZH
-cp /tmp/x68biosx_extract/IPLROMXV.DAT <Q1のディレクトリ>/rom/
+unar -f -D -o ./x68biosx_extracted arc/retropc.net/x68000/software/sharp/x68bios/X68BIOSX.LZH
+cp ./x68biosx_extracted/IPLROMXV.DAT <Q1のディレクトリ>/rom/
 ```
 
 ### 4-2. CGROM
@@ -178,14 +177,14 @@ mkdir -p arc/openlab.jp/efont/dist/shinonome
   curl -L -o arc/openlab.jp/efont/dist/shinonome/shinonome-0.9.11p1.tar.bz2 \
     "http://openlab.jp/efont/dist/shinonome/shinonome-0.9.11p1.tar.bz2"
 
-mkdir -p /tmp/shinonome_extract
-tar -xjf arc/openlab.jp/efont/dist/shinonome/shinonome-0.9.11p1.tar.bz2 -C /tmp/shinonome_extract \
+mkdir -p ./shinonome_extracted
+tar -xjf arc/openlab.jp/efont/dist/shinonome/shinonome-0.9.11p1.tar.bz2 -C ./shinonome_extracted \
   shinonome-0.9.11/bdf/shnmk16.bdf shinonome-0.9.11/bdf/shnm8x16r.bdf
 
 make -C tools-host/cgrom_gen
 tools-host/cgrom_gen/cgrom_gen \
-  --k16 /tmp/shinonome_extract/shinonome-0.9.11/bdf/shnmk16.bdf \
-  --a8x16 /tmp/shinonome_extract/shinonome-0.9.11/bdf/shnm8x16r.bdf \
+  --k16 ./shinonome_extracted/shinonome-0.9.11/bdf/shnmk16.bdf \
+  --a8x16 ./shinonome_extracted/shinonome-0.9.11/bdf/shnm8x16r.bdf \
   --output <Q1のディレクトリ>/rom/CGROM.DAT
 ```
 
@@ -200,9 +199,8 @@ mkdir -p arc/retropc.net/x68000/software/sharp/human302
   curl -L -o arc/retropc.net/x68000/software/sharp/human302/HUMN302I.LZH \
     "http://retropc.net/x68000/software/sharp/human302/HUMN302I.LZH"
 
-mkdir -p /tmp/human302_extract && cd /tmp/human302_extract && \
-  unar -f -D arc/retropc.net/x68000/software/sharp/human302/HUMN302I.LZH
-cp /tmp/human302_extract/HUMAN302.XDF <Q1のディレクトリ>/disk/
+unar -f -D -o ./human302_extracted arc/retropc.net/x68000/software/sharp/human302/HUMN302I.LZH
+cp ./human302_extracted/HUMAN302.XDF <Q1のディレクトリ>/disk/
 ```
 
 いずれのLZHにも許諾条件（ライセンス）テキストが同梱されています。有償配布物（書籍・雑誌の

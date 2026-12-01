@@ -56,6 +56,8 @@ http://retropc.net/x68000/software/sharp/sxwindow/ （X68000 LIBRARY）。ディ
 
 コマンドは[共通の前提](../guide/software_install.md)の作業ルートで実行します（`hu68disk`・
 変数`HDS`・`arc/`・展開ツールの用意もこの文書を参照）。
+展開には`unar`ではなく`bsdtar`を使います。`unar`は`SXWN316I.LZH`の`SXWIN316.XDF`を展開できません。
+Linux では`libarchive-tools`パッケージで導入します。
 
 ホスト側で完結します。**ix68k を停止してから実行します。**
 例では `SYSTEM_HD.HDS`（`\SHELL` が無い状態）を対象にします。
@@ -76,33 +78,33 @@ for n in 1 2 3 5 6; do   # arc/ に無いときだけダウンロード
 done
 
 # 1. XDFを取り出す（bsdtar が "(null)" と出て終了コードが非0になるが、XDF は展開される）
-mkdir -p /tmp/sxwin && cd /tmp/sxwin
+mkdir -p ./sxwin_extracted && cd ./sxwin_extracted
 for n in 1 2 3 5 6; do bsdtar -xf "$OLDPWD/$A/SXWN31${n}I.LZH" || true; done
 cd -
 
 # 2. システムディスク: SHELL\ 一式と SYS\FSX.X
 $H mkdir "$HDS" /SHELL
-$H copyall /tmp/sxwin/SXWIN311.XDF /SHELL "$HDS" /SHELL
+$H copyall ./sxwin_extracted/SXWIN311.XDF /SHELL "$HDS" /SHELL
 $H list "$HDS" /SYS >/dev/null 2>&1 || $H mkdir "$HDS" /SYS    # Human68k導入済みのHDSには既にある
-$H extract /tmp/sxwin/SXWIN311.XDF /SYS/FSX.X /tmp/sxwin/FSX.X
-$H copy "$HDS" /tmp/sxwin/FSX.X /SYS/FSX.X
+$H extract ./sxwin_extracted/SXWIN311.XDF /SYS/FSX.X ./sxwin_extracted/FSX.X
+$H copy "$HDS" ./sxwin_extracted/FSX.X /SYS/FSX.X
 
 # 3. アプリケーション1: SHELL\ へ
-$H copyall /tmp/sxwin/SXWIN312.XDF / "$HDS" /SHELL
+$H copyall ./sxwin_extracted/SXWIN312.XDF / "$HDS" /SHELL
 
 # 4. アプリケーション2: SHELL\FONT\ へ
 $H mkdir "$HDS" /SHELL/FONT
-$H copyall /tmp/sxwin/SXWIN313.XDF /FONT "$HDS" /SHELL/FONT
+$H copyall ./sxwin_extracted/SXWIN313.XDF /FONT "$HDS" /SHELL/FONT
 
 # 5. 辞書: ルートへ（配布版 CONFIG.SYS が \X68K.DIC を参照する）
-$H copyall /tmp/sxwin/SXWIN315.XDF / "$HDS" /
+$H copyall ./sxwin_extracted/SXWIN315.XDF / "$HDS" /
 
 # 6. 拡張: IFM/IVM は SHELL\ へ、シャーペンと福袋は SHELL\ の下へ
-$H copyall /tmp/sxwin/SXWIN316.XDF /SHELL "$HDS" /SHELL
+$H copyall ./sxwin_extracted/SXWIN316.XDF /SHELL "$HDS" /SHELL
 $H mkdir "$HDS" /SHELL/ｼｬｰﾍﾟﾝ
-$H copyall /tmp/sxwin/SXWIN316.XDF /ｼｬｰﾍﾟﾝ "$HDS" /SHELL/ｼｬｰﾍﾟﾝ
+$H copyall ./sxwin_extracted/SXWIN316.XDF /ｼｬｰﾍﾟﾝ "$HDS" /SHELL/ｼｬｰﾍﾟﾝ
 $H mkdir "$HDS" /SHELL/福袋
-$H copyall /tmp/sxwin/SXWIN316.XDF /福袋 "$HDS" /SHELL/福袋
+$H copyall ./sxwin_extracted/SXWIN316.XDF /福袋 "$HDS" /SHELL/福袋
 ```
 
 > 配置先のうち `\SHELL\FONT\`・`\SHELL\ｼｬｰﾍﾟﾝ\`・`\SHELL\福袋\` と辞書のルート配置は、公開ファイル

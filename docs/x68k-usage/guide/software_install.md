@@ -86,9 +86,21 @@ LZH・ZIP の展開には `unar` を使います。手順では `-f` を付け�
 | --- | --- |
 | macOS | `brew install unar` |
 | Linux（Debian / Ubuntu） | `sudo apt install -y unar` |
-| Windows | MSYS2 に `unar` は無いため、MSYS2 に入っている `bsdtar` を使う互換の関数を定義します（[6節](#6-windows-でのシェル)） |
+| Windows | The Unarchiver の Windows 版を導入します（[6節](#6-windows-でのシェル)） |
 
 `.tgz` は各 OS 標準の `tar` で展開します。
+
+展開ツールは、手順に書かれたものを使い、別のツールで代用しないでください。X68000 用の LZH には、
+ツールによって正しく展開できないものがあります。
+
+| アーカイブの例 | `unar` | 7-Zip・`bsdtar`（libarchive） |
+| --- | --- | --- |
+| `ZMSC208X.LZH`（`ZMUSIC_POLYPHON.BFD`）・`ZMSC2MAN.LZH` | 展開できる | `Data Error`・`Bad lzh data` になり、中身の壊れたファイルができる |
+| `SXWN316I.LZH`（`SXWIN316.XDF`） | `Unpacking failed!` で展開できない | 展開できる |
+
+そのため、[SX-WINDOW](../official/SXWIN.X.md) の手順だけは `bsdtar` を使います。`bsdtar` は macOS では
+標準で入っています。Linux（Debian / Ubuntu）では `sudo apt install -y libarchive-tools`、Windows では
+MSYS2 に初めから入っています。
 
 ## 6. Windows でのシェル
 
@@ -107,39 +119,35 @@ export MSYS2_ARG_CONV_EXCL='*'
 書き換えを止めると、ホスト側のパスも書き換えられなくなります。手順のパスは作業ルートからの相対パスなので
 そのまま使えます。`HDS` などに絶対パスを書くときは、`/c/Users/...` ではなく `C:/Users/...` の形で書きます。
 
-### `unar` の代わり
+### `unar` の導入
 
-MSYS2 には `unar` のパッケージがありません。同じシェルで次の関数を定義すると、手順中の `unar` の
-コマンドをそのまま実行できます。中身は MSYS2 に入っている `bsdtar` です。
+MSYS2 には `unar` のパッケージがないため、The Unarchiver の Windows 版を使います。
+配布元の `unarWindows.zip`（`unar.exe`・`lsar.exe`・`Foundation.1.0.dll`）を、例えば `C:\x68k\unar` へ
+展開し、`PATH` へ追加します。
 
 ```sh
-# unar の代わり（-f -q -o -e -D に対応）。ファイル名は Shift-JIS として読む。
-# unar と同じく、最上位に複数の項目があるアーカイブは <展開先>/<アーカイブ名から拡張子を除いた名前>/ へ展開する。
-unar() {
-  local out=. nodir= arc= tmp dest rc
-  while [ $# -gt 0 ]; do
-    case $1 in
-      -f | -q) ;;
-      -o) out=$2; shift ;;
-      -e | -encoding) shift ;;
-      -D) nodir=1 ;;
-      -*) echo "unar: 未対応のオプション $1" >&2; return 2 ;;
-      *) arc=$1 ;;
-    esac
-    shift
-  done
-  tmp=$(mktemp -d) || return 1
-  bsdtar --options hdrcharset=CP932 -xf "$arc" -C "$tmp"
-  rc=$?
-  dest=$out
-  if [ -z "$nodir" ] && [ "$(ls -A "$tmp" | wc -l)" -gt 1 ]; then
-    dest=$out/$(basename "${arc%.*}")
-  fi
-  mkdir -p "$dest" && cp -a "$tmp"/. "$dest"/ && rm -rf "$tmp" && return $rc
-}
+mkdir -p /c/x68k/unar
+curl -L -o /c/x68k/unar/unarWindows.zip https://cdn.theunarchiver.com/downloads/unarWindows.zip
+bsdtar -xf /c/x68k/unar/unarWindows.zip -C /c/x68k/unar --exclude '__MACOSX'
+export PATH="/c/x68k/unar:$PATH"
+unar -v
 ```
 
-`bsdtar` は壊れた項目があると `Bad lzh data` を表示し、残りの項目を展開してから 0 以外で終わります。
+Windows 版の `unar`（v1.8.1）は、展開した項目ごとに `Unknown codepage=932` を標準エラーへ大量に出します。
+展開の結果には影響しません。ほかのエラーを見落とさないよう、次の関数でこの行だけを捨てます。
+
+```sh
+unar() { command unar "$@" 2> >(grep -v 'Unknown codepage=932' >&2); }
+```
+
+手順どおり Shift-JIS の名前を含むアーカイブに `-e SHIFT-JIS` を付ければ、名前は正しく展開されます。
+付けないと、macOS・Linux と同じく名前が化けます。
+
+日時が Windows で扱えない範囲の項目（`HUMN302I.LZH` の `HUMAN302.XDF`、`SXWIN315.LZH` の `X68K.DIC` など）は、
+`Failed! (Unknown error)` と表示され、終了コードも 0 以外になります。ファイルの中身は正しく展開されて
+います（macOS・Linux の `unar` で展開したものと一致することを確認済み）。失敗するのは日時の設定だけです。
+
+`PATH` の追加・`MSYS2_ARG_CONV_EXCL`・`unar` の関数は、毎回の設定を避けるなら `~/.bashrc` へ追加します。
 
 手順の中には、ファイルの編集に `python3` を使うものがあります。MSYS2 の初期状態には入っていないので、
 必要なら `pacman -S --needed python` で導入します。

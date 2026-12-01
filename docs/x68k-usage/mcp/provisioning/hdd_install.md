@@ -166,9 +166,11 @@ tools-host/hu68disk/hu68disk copyall <辞書ディスクイメージ> / disk/<Q3
 ルートに置いても動作上は問題ない）。
 
 ```sh
-curl -L -o /tmp/SXWIN315.LZH "http://retropc.net/x68000/software/sharp/sxwindow/SXWIN315.LZH"
-mkdir -p /tmp/sxwin315_extracted && cd /tmp/sxwin315_extracted && unar -f -D /tmp/SXWIN315.LZH
-tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> /tmp/sxwin315_extracted/X68K.DIC /ASK
+A=arc/retropc.net/x68000/software/sharp/sxwindow
+[ -f "$A/SXWIN315.LZH" ] || curl -L --create-dirs -o "$A/SXWIN315.LZH" \
+  "http://retropc.net/x68000/software/sharp/sxwindow/SXWIN315.LZH"
+unar -f -D -o ./sxwin315_extracted "$A/SXWIN315.LZH"
+tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> ./sxwin315_extracted/X68K.DIC /ASK
 ```
 
 `CONFIG.SYS`の`DEVICE = \SYS\ASK68K.SYS /D<d>:<path>\X68K.DIC ...`の`<d>`は、辞書ファイルを
@@ -178,10 +180,10 @@ tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> /tmp/sxwin315_extr
 辞書ドライバが見つかりません。
 
 ```sh
-tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /CONFIG.SYS /tmp/CONFIG.SYS.orig
+tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /CONFIG.SYS ./CONFIG.SYS.orig
 # /DB:\X68K.DIC を /D<HDDの現ドライブレター>:\ASK\X68K.DIC に置換
-perl -pi -e 's/\/DB:\\X68K\.DIC/\/D<HDDの現ドライブレター>:\\ASK\\X68K.DIC/' /tmp/CONFIG.SYS.orig
-tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> /tmp/CONFIG.SYS.orig /CONFIG.SYS
+perl -pi -e 's/\/DB:\\X68K\.DIC/\/D<HDDの現ドライブレター>:\\ASK\\X68K.DIC/' ./CONFIG.SYS.orig
+tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> ./CONFIG.SYS.orig /CONFIG.SYS
 tools-host/hu68disk/hu68disk fsck disk/<Q3のファイル名>
 ```
 
@@ -198,7 +200,7 @@ tools-host/hu68disk/hu68disk fsck disk/<Q3のファイル名>
 ### Step 3-3（Q5で「削除する」の場合のみ）: AUTOEXEC.BATからFASTIOブロックを削除する
 
 ```sh
-tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /AUTOEXEC.BAT /tmp/AUTOEXEC.BAT.orig
+tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /AUTOEXEC.BAT ./AUTOEXEC.BAT.orig
 ```
 
 以下の6行（`SET FASTIO=DONE`から`:SKIP`まで）を取り除いてから書き戻す
@@ -227,7 +229,7 @@ Step 6-3で`AUTOEXEC.BAT`をさらに編集する場合は、その時点の最�
 ### Step 3-4（Q6で「はい」の場合のみ）: プロンプトをパス付きにする
 
 ```sh
-tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /AUTOEXEC.BAT /tmp/AUTOEXEC.BAT.orig
+tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /AUTOEXEC.BAT ./AUTOEXEC.BAT.orig
 ```
 
 末尾に以下の1行を追記してから書き戻す（`PROMPT`は内部コマンドのため`PATH`未設定でも動作し、
@@ -288,9 +290,9 @@ DEVICE = \SYS\SUSIE.X -ID2 *:    ; Q8で「はい」の場合（CD-ROM）
 矛盾なく揃える）。
 
 ```sh
-tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /CONFIG.SYS /tmp/CONFIG.SYS.orig
+tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /CONFIG.SYS ./CONFIG.SYS.orig
 # 末尾のDEVICE=行の後ろに該当する1〜2行を追記（CRLF維持。Step 3-2「重要」参照）
-tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> /tmp/CONFIG.SYS.orig /CONFIG.SYS
+tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> ./CONFIG.SYS.orig /CONFIG.SYS
 tools-host/hu68disk/hu68disk fsck disk/<Q3のファイル名>
 ```
 
@@ -313,9 +315,9 @@ DEVICE = \SYS\HOSTDRV.SYS
 ```
 
 ```sh
-tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /CONFIG.SYS /tmp/CONFIG.SYS.orig
+tools-host/hu68disk/hu68disk extract disk/<Q3のファイル名> /CONFIG.SYS ./CONFIG.SYS.orig
 # 末尾のDEVICE=行の後ろに上記1行を追記（CRLF維持。Step 3-2「重要」参照）
-tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> /tmp/CONFIG.SYS.orig /CONFIG.SYS
+tools-host/hu68disk/hu68disk copy disk/<Q3のファイル名> ./CONFIG.SYS.orig /CONFIG.SYS
 tools-host/hu68disk/hu68disk fsck disk/<Q3のファイル名>
 ```
 
