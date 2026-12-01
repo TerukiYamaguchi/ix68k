@@ -30,6 +30,15 @@ CMake からもビルドできる（全 OS 共通。リリース ZIP の `hu68di
 cmake -S . -B build && cmake --build build --target hu68disk
 ```
 
+hu68disk は SDL3 を使わないが、最上位の CMakeLists.txt は構成時に ix68k 本体用の SDL3 を必須として探す。
+SDL3 が無い環境では `-DPLATFORM_NULL=1` を付けて、この検索を省く（ix68k 本体がヘッドレス構成になるだけで、
+hu68disk には影響しない）。Visual Studio などのマルチ構成ジェネレータでは `--config Release` を付け、
+`build/Release/hu68disk.exe` ができる。
+
+MSYS2 / Git Bash から `hu68disk.exe` を実行するときは、`export MSYS2_ARG_CONV_EXCL='*'` を先に実行する。
+そうしないと、イメージ内のパス（`/DOC` など）がホストのパス（`C:/msys64/DOC` など）に書き換えられる。
+`tests/*.sh` も同じで、`TMPDIR` を `C:/...` 形式で指定して実行する。
+
 Windows（MSVC / clang-cl）は iconv を使わず、`src/peripheral/sjis.c` が Win32 の
 `MultiByteToWideChar` / `WideCharToMultiByte` で CP932⇔UTF-8 を変換する。ホストのパスと引数は
 UTF-8 として扱い（`compat.c` が `_wfopen` 等へ変換）、日本語のファイル名を指定できる。

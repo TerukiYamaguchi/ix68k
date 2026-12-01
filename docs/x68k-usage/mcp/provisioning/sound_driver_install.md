@@ -174,8 +174,8 @@ PY
 tools-host/hu68disk/hu68disk copy "$HDS" ./AUTOEXEC.BAT.tmp /AUTOEXEC.BAT
 ```
 
-書き戻し後の末尾は次のようになる（`hu68disk extract "$HDS" /AUTOEXEC.BAT /dev/stdout | cat -v`
-で確認できます。`^M`=CR、`^Z`=EOFマーカー）:
+書き戻し後の末尾は次のようになる（`hu68disk extract "$HDS" /AUTOEXEC.BAT ./AUTOEXEC.BAT.tmp && cat -v ./AUTOEXEC.BAT.tmp`
+で確認できます。`^M`=CR、`^Z`=EOFマーカー。Windows の `hu68disk.exe` は `/dev/stdout` へ書き出せないため、一度ファイルへ取り出します）:
 
 ```
 SET MAKE_SHELL=COMMAND.X^M

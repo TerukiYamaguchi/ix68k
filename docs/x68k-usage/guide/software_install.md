@@ -23,7 +23,17 @@
 | --- | --- |
 | リリースZIP | `tools-host/hu68disk/hu68disk`（Windows は `hu68disk.exe`）がビルド済みで入っています |
 | GitHub のリポジトリ（macOS / Linux） | `make -C tools-host/hu68disk` を実行すると、同じ場所に `hu68disk` ができます |
-| GitHub のリポジトリ（Windows） | `cmake -S . -B build && cmake --build build --target hu68disk` でビルドし、できた `hu68disk.exe` を `tools-host/hu68disk/` へコピーします |
+| GitHub のリポジトリ（Windows） | 下記のとおり CMake でビルドし、できた `hu68disk.exe` を `tools-host/hu68disk/` へコピーします |
+
+Windows でリポジトリから用意する場合は、Visual Studio Build Tools 2022 と CMake を入れ、作業ルートで
+次を実行します。hu68disk は SDL3 を使いませんが、リポジトリ全体の構成では ix68k 本体のために SDL3 を
+探します。`-DPLATFORM_NULL=1` を付けると、その検索を省いて SDL3 が無くても構成できます。
+
+```sh
+cmake -S . -B build-hu68disk -DPLATFORM_NULL=1
+cmake --build build-hu68disk --target hu68disk --config Release
+cp build-hu68disk/Release/hu68disk.exe tools-host/hu68disk/
+```
 
 使い方の詳細は `tools-host/hu68disk/README.md` を参照してください。
 
@@ -76,12 +86,60 @@ LZH・ZIP の展開には `unar` を使います。手順では `-f` を付け�
 | --- | --- |
 | macOS | `brew install unar` |
 | Linux（Debian / Ubuntu） | `sudo apt install -y unar` |
-| Windows | 7-Zip（MSYS2 では `pacman -S --needed p7zip`）。`unar -f -o <展開先> <アーカイブ>` を `7z x -y -o<展開先> <アーカイブ>` に読み替えます |
+| Windows | MSYS2 に `unar` は無いため、MSYS2 に入っている `bsdtar` を使う互換の関数を定義します（[6節](#6-windows-でのシェル)） |
 
-`.tgz` は各 OS 標準の `tar` で展開します。Windows の 7-Zip による展開は確認していません。
-ファイル名が化ける場合は、展開後のファイル名を手順中の名前に合わせてください。
+`.tgz` は各 OS 標準の `tar` で展開します。
 
 ## 6. Windows でのシェル
 
 手順は sh（bash）のコマンドで書いています。Windows では MSYS2 のシェルで実行します。
 [クロスビルド](../development/cross_build.md) の環境と同じものを使えます。
+
+MSYS2 のシェルは、Windows 用の実行ファイルへ渡す `/` で始まる引数をホストのパスとみなし、
+`C:/msys64/DOC` のように書き換えます。`hu68disk` に渡す HDS 内のパス（`/DOC` など）も書き換えられ、
+`error: ディレクトリ 'C:' が見つかりません` などで失敗します。手順を実行する前に、同じシェルで
+次を実行して、この書き換えを止めます（Git Bash でも同じです）。
+
+```sh
+export MSYS2_ARG_CONV_EXCL='*'
+```
+
+書き換えを止めると、ホスト側のパスも書き換えられなくなります。手順のパスは作業ルートからの相対パスなので
+そのまま使えます。`HDS` などに絶対パスを書くときは、`/c/Users/...` ではなく `C:/Users/...` の形で書きます。
+
+### `unar` の代わり
+
+MSYS2 には `unar` のパッケージがありません。同じシェルで次の関数を定義すると、手順中の `unar` の
+コマンドをそのまま実行できます。中身は MSYS2 に入っている `bsdtar` です。
+
+```sh
+# unar の代わり（-f -q -o -e -D に対応）。ファイル名は Shift-JIS として読む。
+# unar と同じく、最上位に複数の項目があるアーカイブは <展開先>/<アーカイブ名から拡張子を除いた名前>/ へ展開する。
+unar() {
+  local out=. nodir= arc= tmp dest rc
+  while [ $# -gt 0 ]; do
+    case $1 in
+      -f | -q) ;;
+      -o) out=$2; shift ;;
+      -e | -encoding) shift ;;
+      -D) nodir=1 ;;
+      -*) echo "unar: 未対応のオプション $1" >&2; return 2 ;;
+      *) arc=$1 ;;
+    esac
+    shift
+  done
+  tmp=$(mktemp -d) || return 1
+  bsdtar --options hdrcharset=CP932 -xf "$arc" -C "$tmp"
+  rc=$?
+  dest=$out
+  if [ -z "$nodir" ] && [ "$(ls -A "$tmp" | wc -l)" -gt 1 ]; then
+    dest=$out/$(basename "${arc%.*}")
+  fi
+  mkdir -p "$dest" && cp -a "$tmp"/. "$dest"/ && rm -rf "$tmp" && return $rc
+}
+```
+
+`bsdtar` は壊れた項目があると `Bad lzh data` を表示し、残りの項目を展開してから 0 以外で終わります。
+
+手順の中には、ファイルの編集に `python3` を使うものがあります。MSYS2 の初期状態には入っていないので、
+必要なら `pacman -S --needed python` で導入します。
