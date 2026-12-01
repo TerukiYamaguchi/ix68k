@@ -317,4 +317,38 @@ int nanosleep(const struct timespec *req, struct timespec *rem) {
     return 0;
 }
 
+/* ---- コンソール出力コードページ ---- */
+
+static UINT s_saved_console_output_cp; /* 0 = 切り替えていない */
+
+static void restore_console_output_cp(void) {
+    if (s_saved_console_output_cp) {
+        fflush(stdout);
+        fflush(stderr);
+        SetConsoleOutputCP(s_saved_console_output_cp);
+        s_saved_console_output_cp = 0;
+    }
+}
+
+/* Ctrl+C／コンソールを閉じる等の既定処理はExitProcessで終わり、atexitが走らない。
+ * ここで先に戻してからFALSEを返し、既定処理（終了）へそのまま進める。
+ * SIGINTはCランタイムが別のハンドラで処理するため、そちらの挙動は変えない。 */
+static BOOL WINAPI console_ctrl_restore_cp(DWORD type) {
+    (void)type;
+    if (s_saved_console_output_cp)
+        SetConsoleOutputCP(s_saved_console_output_cp);
+    return FALSE;
+}
+
+void win_console_use_utf8(void) {
+    UINT cp = GetConsoleOutputCP(); /* コンソールが無ければ0 */
+    if (cp == 0 || cp == CP_UTF8 || s_saved_console_output_cp)
+        return;
+    if (SetConsoleOutputCP(CP_UTF8)) {
+        s_saved_console_output_cp = cp;
+        atexit(restore_console_output_cp);
+        SetConsoleCtrlHandler(console_ctrl_restore_cp, TRUE);
+    }
+}
+
 #endif /* _WIN32 */

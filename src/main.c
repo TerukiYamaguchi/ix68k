@@ -287,6 +287,10 @@ int main(int argc, char *argv[]) {
      * （デフォルトはEPIPE errnoの代わりにプロセス終了）。WindowsにSIGPIPEは無く、
      * 切断はsend()の戻り値/WSAGetLastError()で検知するため対応不要。 */
     signal(SIGPIPE, SIG_IGN);
+#else
+    /* UTF-8のログ・usageを日本語版Windowsのコンソール（既定CP932）で化けずに
+     * 表示する。 */
+    win_console_use_utf8();
 #endif
 
     s_app.boot_time = time(NULL);

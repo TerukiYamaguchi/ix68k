@@ -198,4 +198,12 @@ void win_get_temp_path(char *buf, size_t bufsz, const char *filename);
  * 「空き0扱い」にフォールバックする）。 */
 int win_get_disk_free(const char *path, uint64_t *out_free_bytes, uint64_t *out_total_bytes);
 
+/* ログ・usage等の文字列はUTF-8で埋め込まれ、stdout/stderrへそのままのバイト列で
+ * 書き出される。日本語版Windowsのコンソールの既定コードページは932（Shift_JIS）の
+ * ため、そのままでは文字化けする。プロセスがコンソールに接続されていれば出力
+ * コードページをUTF-8（65001）に切り替え、終了時（atexit）に元へ戻す。ix68kの
+ * 終了後もユーザーのコンソール設定が変わったまま残らないようにするため。
+ * コンソールが無い場合（リダイレクトのみ等）は何もしない。main()冒頭で一度呼ぶ。 */
+void win_console_use_utf8(void);
+
 #endif /* _WIN32 */
