@@ -208,7 +208,8 @@ void x68k_bus_crtc_rapid_clear(x68k_bus_t *bus) {
  * bits3-0（crtc_regs[0x2B]下位ニブル）。
  *
  * 呼び出し元は2箇所ある: ポート書き込み時（即時1回、MPX68K f59c07dの互換経路と
- * 同じ）と、bit3が1の間の各水平フロントポーチ（crtc_raster_emit_line()）。XEiJ CRTC.java（crtRasterCopyOn/crtDoRasterCopy、L233-235コメント）は
+ * 同じ）と、bit3が1の間の各水平フロントポーチ（crtc_raster_emit_line()）。
+ * XEiJ CRTC.java（crtRasterCopyOn/crtDoRasterCopy、L233-235コメント）は
  * bit3を「0を書くまで1のまま保持されるMPU側スイッチであり、0→1のトリガーでも
  * CRTCの動作終了フラグでもない」と明記しており、R22を書き換えなければ同じ内容の
  * コピーを毎フロントポーチ繰り返すだけなので冪等（呼びすぎても副作用はない）。

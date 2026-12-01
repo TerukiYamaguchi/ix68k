@@ -283,7 +283,8 @@ static void mcp_cmd_diag(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) 
 
 /* ---- RING（履歴リングのダンプ取得） ------------------------------------ */
 
-/* RING <PCRING|REGRING|CALLRING|FAULTRING> [count]。記録のON/OFFは DIAG 側（名前の衝突を解消）。 */
+/* RING <PCRING|REGRING|CALLRING|FAULTRING> [count]。
+ * 記録のON/OFFは DIAG 側（名前の衝突を解消）。 */
 static void mcp_cmd_ring(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
     (void)ctx;
@@ -300,8 +301,7 @@ static void mcp_cmd_ring(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) 
         text_len = dbg_dump_call_ring(text, sizeof(text), (int)count);
     else if (strcmp(kind, "PCRING") == 0) {
         if (!mc68k_get_pc_ring(s_app.cpu))
-            text_len =
-                snprintf(text, sizeof(text), "PCRING disabled; enable DIAG PCRING ON\n");
+            text_len = snprintf(text, sizeof(text), "PCRING disabled; enable DIAG PCRING ON\n");
         else
             text_len = dbg_dump_pc_ring(text, sizeof(text), (int)count);
     } else if (strcmp(kind, "REGRING") == 0)

@@ -72,6 +72,8 @@ static const menu_item_t kFileItems[] = {
     {"Open Data Folder", ACT_OPEN_DATA_FOLDER},
 };
 
+/* 1行1項目でメニューの並びを見せるため、整形で詰めさせない */
+/* clang-format off */
 static const menu_item_t kMachineItems[] = {
     {"Reset", ACT_RESET},
     {"Reset (Force FD0 Boot)", ACT_RESET_FD0},
@@ -79,6 +81,7 @@ static const menu_item_t kMachineItems[] = {
     {"Interrupt", ACT_INTERRUPT},
     {"Power Switch (OFF)", ACT_POWER_OFF},
 };
+/* clang-format on */
 
 static const menu_item_t kViewItems[] = {
     {"x1 (Native)", ACT_ZOOM_1},

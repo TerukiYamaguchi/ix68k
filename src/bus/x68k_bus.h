@@ -636,7 +636,7 @@ typedef enum {
     X68K_FDC_ERR_ALLOC = -5,            /* メモリ確保失敗 */
     X68K_FDC_ERR_NO_DISK = -6,          /* ディスク未挿入(WPトグル用) */
     X68K_FDC_ERR_BUSY = -7,             /* FDC実行中(WPトグル用) */
-    X68K_FDC_ERR_SIZE_MISMATCH = -8, /* ファイルサイズが拡張子の媒体と一致しない */
+    X68K_FDC_ERR_SIZE_MISMATCH = -8,    /* ファイルサイズが拡張子の媒体と一致しない */
 } x68k_fdc_err_t;
 
 /*

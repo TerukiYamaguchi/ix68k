@@ -13,8 +13,8 @@ typedef enum {
 
 /* 既定ポート。IANA well-known(0-1023)と、Windows/Linuxが動的に払い出す
  * ephemeralレンジの外側から選んでいる。
- * tools-host/mcp/ix68k_mcp_server.py と tools-host/ix68k-hostfile/ix68k-hostfile にも同じ値がある。
- * 変えるときは3箇所同時に直すこと。 */
+ * tools-host/mcp/ix68k_mcp_server.py と tools-host/ix68k-hostfile/ix68k-hostfile にも
+ * 同じ値がある。変えるときは3箇所同時に直すこと。 */
 #define MCP_DEFAULT_PORT 26800
 
 /* 受け付けるポート番号の範囲。 */

@@ -130,8 +130,7 @@ void x68k_cycle_catchup(x68k_bus_t *bus, int ran) {
     /* ran == 0（STOP/HALT 中や単発ステップ）でも時間は止めない。MFP タイマを
      * 止めると、hardclock 割り込みで STOP を抜ける OS が永久に復帰できなくなる。 */
     int consumed = ran > 0 ? ran : 1;
-    x68k_bus_mfp_chunk_tick(bus,
-                            consumed); /* レジスタアクセス時に同期済みの分は除く */
+    x68k_bus_mfp_chunk_tick(bus, consumed); /* レジスタアクセス時に同期済みの分は除く */
     int raster_lines[64];
     int n = x68k_bus_crtc_raster_advance(bus, consumed, raster_lines, 64);
     if (s_raster_sync_enabled && s_render_enabled) {

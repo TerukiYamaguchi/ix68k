@@ -901,8 +901,9 @@ static void fdc_exec(fdc_t *f, uint8_t *ram, uint8_t *crtc_regs) {
         /* ライトプロテクト: ST0=AT(0x40)+ST1 bit1=NW(0x02)。ROMの_B_WRITE/
          * _B_WRITED/_B_FORMAT 共通セクタループ($FF8DCA / $FF912A の btst #$11)が
          * このビットを見てリトライせず即中断する。Not Readyの直後・N>7等の
-         * ジオメトリ検証の前で判定する(XEiJ fduCommandWriteData()と同じ順序)。DDAMビット更新より前にあるため、0x09がWPで拒否
-         * されたときDDAMビットは変化しない。 */
+         * ジオメトリ検証の前で判定する(XEiJ fduCommandWriteData()と同じ順序)。
+         * DDAMビット更新より前にあるため、0x09がWPで拒否されたときDDAMビットは
+         * 変化しない。 */
         if (f->write_protect[drv]) {
             f->res[0] = (uint8_t)(0x40u | unit);
             f->res[1] = 0x02u; /* NW */
