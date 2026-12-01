@@ -5,3 +5,6 @@
 
 # style: apply clang-format to src/ and tools/hu68disk/ (formatting only)
 4aa5418eed264c99de285b26b77b39649c3edd4a
+
+# style: src/ の clang-format 違反を直す
+ee2e2f2cf1572e8f3f51b7381ccb37546f1708d2
