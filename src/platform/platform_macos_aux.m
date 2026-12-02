@@ -215,15 +215,26 @@ void pal_macos_install_open_menu_item(void) {
 
     s_menu_handler = [[X68KMenuHandler alloc] init];
 
-    /* SDL3が既定で作る最小メニュー（Appメニューのみ）には無いため、
-     * 見つからなければ File→Machine→View→Tools の順に新設する。 */
+    /* SDL3が既定で作るメニューは App と Window だけなので、File は App メニュー
+     * （先頭）の直後に置き、File→Machine→View→Tools→Help の順に新設する。 */
+    NSMenuItem *appItem = [mainMenu numberOfItems] > 0 ? [mainMenu itemAtIndex:0] : nil;
     NSMenuItem *fileItem = nil, *machineItem = nil, *viewItem = nil, *toolsItem = nil,
                *helpItem = nil;
-    NSMenu *fileMenu = find_or_create_menu(mainMenu, @"File", nil, &fileItem);
+    NSMenu *fileMenu = find_or_create_menu(mainMenu, @"File", appItem, &fileItem);
     NSMenu *machineMenu = find_or_create_menu(mainMenu, @"Machine", fileItem, &machineItem);
     NSMenu *viewMenu = find_or_create_menu(mainMenu, @"View", machineItem, &viewItem);
     NSMenu *toolsMenu = find_or_create_menu(mainMenu, @"Tools", viewItem, &toolsItem);
     NSMenu *helpMenu = find_or_create_menu(mainMenu, @"Help", toolsItem, &helpItem);
+
+    /* macOS HIG の並び（… / Window / Help）に合わせ、SDL3 の Window メニューを
+     * Help の直前へ移す。 */
+    NSMenu *windowsMenu = [NSApp windowsMenu];
+    NSInteger windowIdx = windowsMenu ? [mainMenu indexOfItemWithSubmenu:windowsMenu] : -1;
+    if (windowIdx >= 0) {
+        NSMenuItem *windowItem = [mainMenu itemAtIndex:windowIdx];
+        [mainMenu removeItem:windowItem];
+        [mainMenu insertItem:windowItem atIndex:[mainMenu indexOfItem:helpItem]];
+    }
 
     const NSEventModifierFlags cmd = NSEventModifierFlagCommand;
     NSInteger idx = 0;
