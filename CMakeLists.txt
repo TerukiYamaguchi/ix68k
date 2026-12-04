@@ -728,6 +728,14 @@ add_executable(ym2151_tables_test
 target_include_directories(ym2151_tables_test PRIVATE src include)
 add_test(NAME ym2151_tables_test COMMAND ym2151_tables_test)
 
+# SCC(Z8530)の単体テスト（RR3・割り込み要求・マウスの移動量）。バス/CPU非依存。
+add_executable(scc_test
+    tests/scc_test.c
+    src/peripheral/scc.c
+)
+target_include_directories(scc_test PRIVATE src include)
+add_test(NAME scc_test COMMAND scc_test)
+
 # YM2151合成コアの単体テスト。バス/CPU非依存のため無条件でビルドする。
 add_executable(ym2151_gen_test
     tests/ym2151_gen_test.c

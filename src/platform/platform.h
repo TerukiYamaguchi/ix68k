@@ -149,8 +149,11 @@ void pal_key_set_callbacks(pal_key_push_fn push_fn, pal_key_clear_fn clear_fn, v
  */
 typedef void (*pal_mouse_position_fn)(void *ctx, int x, int y);
 typedef void (*pal_mouse_button_fn)(void *ctx, int left, int right);
+/* ホストのカーソルがウィンドウの外から入ったときに、位置コールバックの直後に呼ぶ。
+ * 相対モードのゲストへ、外にいた間の移動をまとめて送らないために使う。 */
+typedef void (*pal_mouse_enter_fn)(void *ctx);
 void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button_fn button_fn,
-                             void *ctx);
+                             pal_mouse_enter_fn enter_fn, void *ctx);
 
 /* MCP mouse_move/mouse_click から登録済みコールバック経由でマウスイベントを注入する。
  * dx/dyは相対移動量（MCPツールの外部インターフェースは変えない）。内部で仮想

@@ -367,7 +367,8 @@ void pal_key_set_callbacks(pal_key_push_fn push_fn, pal_key_clear_fn clear_fn, v
  * headlessビルドでも動作する必要がある（キーボードの pal_key_inject_* と同様）。
  * コールバックは登録・保持し、注入関数から直接呼ぶ。 */
 void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button_fn button_fn,
-                             void *ctx) {
+                             pal_mouse_enter_fn enter_fn, void *ctx) {
+    (void)enter_fn; /* ウィンドウが無いので出入りは起きない */
     g_mouse_position_fn = position_fn;
     g_mouse_button_fn = button_fn;
     g_mouse_ctx = ctx;

@@ -854,6 +854,8 @@ void x68k_bus_mfp_usart_rx_clear(x68k_bus_t *bus);
  * から呼ぶ。実際の3バイト送出は WR5(RTS) 0→1 立ち上がり時（ROM側が駆動）。 */
 void x68k_bus_scc_mouse_position(x68k_bus_t *bus, int x, int y);
 void x68k_bus_scc_mouse_button(x68k_bus_t *bus, int left, int right);
+/* ホストのカーソルがウィンドウに入った（platform 層から位置の更新の直後に呼ぶ） */
+void x68k_bus_scc_mouse_enter(x68k_bus_t *bus);
 
 /* SCC ch A(RS-232C)/ch B(マウス) IRQ5 が保留中なら 1 を返す（main.c の IPL 選択用） */
 int x68k_bus_scc_pending_irq(const x68k_bus_t *bus);

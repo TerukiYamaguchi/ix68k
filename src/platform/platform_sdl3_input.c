@@ -10,6 +10,7 @@ static pal_key_clear_fn g_key_clear_fn = NULL;
 static void *g_key_push_ctx = NULL;
 static pal_mouse_position_fn g_mouse_position_fn = NULL; /* SCC ch B 供給先 */
 static pal_mouse_button_fn g_mouse_button_fn = NULL;
+static pal_mouse_enter_fn g_mouse_enter_fn = NULL;
 static void *g_mouse_ctx = NULL;
 /* マウスカーソルはキャプチャ（相対モード）せず、OS標準カーソルをウィンドウ内に
  * ある間だけ隠す（XEiJの「シームレス」モードに準拠）。ウィンドウ内にカーソルが
@@ -71,6 +72,13 @@ static void sync_mouse_to_host(int host_x, int host_y) {
     g_mouse_position_fn(g_mouse_ctx, g_host_x, g_host_y);
 }
 
+/* ウィンドウの外から入ったときの処理: 入った位置を送ってから、入ったことを知らせる。 */
+static void enter_mouse_at_host(int host_x, int host_y) {
+    sync_mouse_to_host(host_x, host_y);
+    if (g_mouse_enter_fn)
+        g_mouse_enter_fn(g_mouse_ctx);
+}
+
 /* ウィンドウサイズが変わった直後（F11トグル・緑丸ボタン・手動リサイズ）に
  * 呼ぶ。ウィンドウ境界をまたぐ「移動」が起きていないと SDL は ENTER/LEAVE を
  * 発火しないため（例: 全画面化した瞬間、元々カーソルがあった場所がそのまま
@@ -89,7 +97,7 @@ static void refresh_mouse_on_screen_state(void) {
     if (inside && !g_mouse_on_screen) {
         g_mouse_on_screen = 1;
         SDL_HideCursor();
-        sync_mouse_to_host(gx - wx, gy - wy);
+        enter_mouse_at_host(gx - wx, gy - wy);
     } else if (!inside && g_mouse_on_screen && !is_fullscreen()) {
         g_mouse_on_screen = 0;
         SDL_ShowCursor();
@@ -103,9 +111,10 @@ void pal_key_set_callbacks(pal_key_push_fn push_fn, pal_key_clear_fn clear_fn, v
 }
 
 void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button_fn button_fn,
-                             void *ctx) {
+                             pal_mouse_enter_fn enter_fn, void *ctx) {
     g_mouse_position_fn = position_fn;
     g_mouse_button_fn = button_fn;
+    g_mouse_enter_fn = enter_fn;
     g_mouse_ctx = ctx;
 }
 
@@ -968,7 +977,7 @@ void sdl_input_mouse_enter(void) {
     SDL_HideCursor();
     SDL_GetGlobalMouseState(&gxf, &gyf);
     SDL_GetWindowPosition(g_window, &wx, &wy);
-    sync_mouse_to_host((int)gxf - wx, (int)gyf - wy);
+    enter_mouse_at_host((int)gxf - wx, (int)gyf - wy);
 }
 
 void sdl_input_mouse_leave(void) {

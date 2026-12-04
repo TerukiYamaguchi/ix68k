@@ -23,6 +23,15 @@
  * WR0=$38(Reset Highest IUS)が次バイトの割り込み再武装に機能的必須。
  * これを読み出し直後に自動で行うとキーボード受信FIFO(mfp.c)と同型の
  * 再入バグになるため、明示的な$38コマンド受信時のみ再武装する。
+ * 受信データを読み切った時点で割り込み要求は取り下げる（NetBSD は $38 を
+ * 書いてからデータを読むため、残すと要因の無い割り込みが入る）。
+ *
+ * RR3(割り込み要因)は ch A でのみ読める（ch B 側は 0、実チップ仕様）。
+ * NetBSD の zsc_intr_hard() は RR3 の Rx IP を見て受信処理を呼ぶ。
+ *
+ * 移動量の作り方は WR2(割り込みベクタ)で切り替える。$50(Human68k ROM が
+ * 書く値)のときはホスト位置と IOCS ワーク $0ACE の差分（XEiJ のシームレス
+ * 方式）、それ以外（NetBSD GENERIC は $70）は前回送った位置との差分（相対）。
  */
 
 /* SCCからbus層のメモリを読む唯一の経路（$0ACE参照用）。ctxはx68k_bus_tを想定。 */
@@ -52,6 +61,13 @@ typedef struct {
     void *mem_read32_ctx;
     uint8_t btn_left, btn_right;
 
+    /* 相対モード（WR2が Human68k の $50 以外＝$0ACE を更新しないゲスト）用。
+     * 前回送った位置。host_x/y との差分を ±127 で切って送り、余りは次の
+     * パケットに回す。rel_synced=0 のときは次のパケットで sent=host に
+     * そろえて 0 を送る（起動直後・WR2 書き込み後・スナップショット復元後）。 */
+    int sent_x, sent_y;
+    uint8_t rel_synced;
+
     /* ch A(RS-232C)の透過データ経路。
      * WR3/4/5(キャラクタ長・パリティ・ストップビット等)は書き込みを保持
      * するのみでタイミング動作には反映しない。ホストとの実バイト経路
@@ -78,12 +94,18 @@ void scc_write8(scc_t *scc, uint32_t addr, uint8_t val);
 /* bus層のメモリ読み取り関数を登録する（x68k_bus.cが初期化時に一度だけ呼ぶ）。
  * RTS立ち上がり時、IOCSのマウスカーソル座標ワーク($0ACE)をこの経路で参照する。 */
 void scc_set_mem_read32(scc_t *scc, scc_mem_read32_fn fn, void *ctx);
+/* スナップショット復元後に呼ぶ。IOCS モードでは host_x/y を $0ACE に
+ * そろえ、相対モードでは次のパケットで送信位置をそろえ直す。 */
 void scc_rebase_host_pos(scc_t *scc);
 
 /* ホストの現在のマウス位置（ネイティブ解像度換算後）を更新する
  * （platformコールバック経由、main.cが橋渡し）。 */
 void scc_mouse_set_host_pos(scc_t *scc, int x, int y);
 void scc_mouse_button(scc_t *scc, int left, int right);
+/* ホストのカーソルがウィンドウに入ったときに呼ぶ。相対モードでは外にいた間の
+ * 移動を送らず、次のパケットで送信位置をそろえ直す。IOCS モードでは何もしない
+ * （ゲストのカーソルがホストの位置へ合うのが本来の動作）。 */
+void scc_mouse_resync(scc_t *scc);
 
 /* IRQ5(SCC ch A/B受信)が保留中か（どちらか一方でも1） */
 int scc_pending_irq(const scc_t *scc);

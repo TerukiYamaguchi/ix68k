@@ -5,6 +5,21 @@
  * XEiJ Z8530.java（MMUなし分岐）・実機ROM双方で確認済み。 */
 #define IOCS_MOUSE_CURSOR_XY 0x0ACEu
 
+/* Human68k の ROM が書く割り込みベクタ(WR2)。これ以外のときは IOCS の
+ * カーソル座標を使わないゲスト（NetBSD は $70）として相対モードにする。
+ * MMU の有無では判定しない（060turbo 上の Human68k を誤判定するため）。 */
+#define SCC_WR2_HUMAN68K 0x50u
+
+/* 相対モードで 1 パケットに載せる移動量の上限（符号付き 8bit） */
+#define SCC_REL_DELTA_MAX 127
+
+/* WR1 bit4-3: Rx 割り込みモード（0 以外で受信割り込み許可） */
+#define SCC_WR1_RX_INT_MASK 0x18u
+
+/* RR3(ch A のみ有効)の割り込み要因ビット */
+#define SCC_RR3_CHB_RX_IP 0x04u
+#define SCC_RR3_CHA_RX_IP 0x20u
+
 /* IOCSマウスドライバの加速度カーブを打ち消す「逆アクセラレーションテーブル」
  * （XEiJ Mouse.java musInit()の生成ロジック準拠）。IOCS側は受信したdx/dyが
  * 大きいほど実際のカーソル移動量を非線形に増幅するため、大きな移動量を
@@ -74,8 +89,12 @@ static uint8_t scc_data_read_b(scc_t *scc) {
     uint8_t v = scc->rx_data[scc->rx_index];
     scc->rx_index++;
     scc->rx_count--;
-    if (scc->rx_count == 0)
+    if (scc->rx_count == 0) {
         scc->rx_index = 0;
+        /* 読み切ったら要求を取り下げる。NetBSD は $38 を書いてから読むため、
+         * $38 で立て直された要求が残ると要因の無い割り込みが入る。 */
+        scc->recv_request = 0;
+    }
     return v;
 }
 
@@ -88,51 +107,104 @@ static void scc_ius_reset(scc_t *scc) {
         scc->recv_request = 1;
 }
 
-/* RTS(WR5 bit1) 0→1 立ち上がりで、IOCS側の現在のマウスカーソル座標($0ACE)と
+static int scc_relative_mode(const scc_t *scc) {
+    return scc->wr2 != SCC_WR2_HUMAN68K;
+}
+
+static int clamp_rel_delta(int d) {
+    if (d > SCC_REL_DELTA_MAX)
+        return SCC_REL_DELTA_MAX;
+    if (d < -SCC_REL_DELTA_MAX)
+        return -SCC_REL_DELTA_MAX;
+    return d;
+}
+
+/* 相対モードの移動量: 前回送った位置との差分を ±127 で切り、送った分だけ
+ * 送信位置を進める（余りは次のパケットへ繰り越す）。IOCS の加速を打ち消す
+ * 変換表は通さない（加速はゲスト側がかける）。 */
+static void scc_relative_delta(scc_t *scc, int *dx, int *dy) {
+    if (!scc->rel_synced) {
+        scc->sent_x = scc->host_x;
+        scc->sent_y = scc->host_y;
+        scc->rel_synced = 1;
+    }
+    *dx = clamp_rel_delta(scc->host_x - scc->sent_x);
+    *dy = clamp_rel_delta(scc->host_y - scc->sent_y);
+    scc->sent_x += *dx;
+    scc->sent_y += *dy;
+}
+
+/* 受信データ(status/dx/dy)を積み、受信割り込みが許可されていれば要求を立てる。 */
+static void scc_queue_packet(scc_t *scc, uint8_t status, int dx, int dy) {
+    if (scc->btn_left)
+        status |= 0x01u;
+    if (scc->btn_right)
+        status |= 0x02u;
+    scc->rx_data[0] = status;
+    scc->rx_data[1] = (uint8_t)(int8_t)dx;
+    scc->rx_data[2] = (uint8_t)(int8_t)dy;
+    scc->rx_count = 3;
+    scc->rx_index = 0;
+    if (scc->wr1 & SCC_WR1_RX_INT_MASK)
+        scc->recv_request = 1;
+}
+
+/* IOCS モード（WR2=$50）のパケット。
+ * RTS(WR5 bit1) 0→1 立ち上がりで、IOCS側の現在のマウスカーソル座標($0ACE)と
  * ホストの現在位置(host_x/y)の差分をその場で計算し、3バイト応答
  * (status/dx/dy)として送出する（XEiJ Z8530.java準拠）。差分をこちら側で
  * 蓄積・保持しないため、基準点がズレたまま累積することがない。
  * 送信直前にdecel_lookup()でIOCS側の加速度カーブを打ち消す（そのまま送ると
  * 特に高速移動時にIOCS側で移動量が増幅され、実位置を追い越して振動する）。 */
+static void scc_queue_iocs_packet(scc_t *scc) {
+    int raw_dx = 0, raw_dy = 0;
+    if (scc->mem_read32) {
+        uint32_t cur = scc->mem_read32(scc->mem_read32_ctx, IOCS_MOUSE_CURSOR_XY);
+        int cur_x = (int16_t)(cur >> 16);
+        int cur_y = (int16_t)(cur & 0xFFFFu);
+        raw_dx = scc->host_x - cur_x;
+        raw_dy = scc->host_y - cur_y;
+    }
+    int dx = decel_lookup(raw_dx);
+    int dy = decel_lookup(raw_dy);
+    /* decel_lookup()は|raw|>1024を1024にクランプして変換するため、
+     * オーバーフロー判定の閾値もそれに合わせる（XEiJ準拠、通常の速度の
+     * 動きでは1024ドット/RTSに達することはまず無くstatusは立たない）。 */
+    uint8_t status = 0;
+    if (raw_dx > 1024)
+        status |= 0x10u; /* Xオーバフロー */
+    if (raw_dx < -1024)
+        status |= 0x20u; /* Xアンダフロー */
+    if (raw_dy > 1024)
+        status |= 0x40u; /* Yオーバフロー */
+    if (raw_dy < -1024)
+        status |= 0x80u; /* Yアンダフロー */
+    scc_queue_packet(scc, status, dx, dy);
+}
+
+static void scc_queue_relative_packet(scc_t *scc) {
+    int dx, dy;
+    scc_relative_delta(scc, &dx, &dy);
+    scc_queue_packet(scc, 0, dx, dy);
+}
+
 static void scc_wr5_write(scc_t *scc, uint8_t val) {
     uint8_t rts_now = (uint8_t)((val >> 1) & 1u);
     if (rts_now && !scc->rts_prev) {
-        int raw_dx = 0, raw_dy = 0;
-        if (scc->mem_read32) {
-            uint32_t cur = scc->mem_read32(scc->mem_read32_ctx, IOCS_MOUSE_CURSOR_XY);
-            int cur_x = (int16_t)(cur >> 16);
-            int cur_y = (int16_t)(cur & 0xFFFFu);
-            raw_dx = scc->host_x - cur_x;
-            raw_dy = scc->host_y - cur_y;
-        }
-        int dx = decel_lookup(raw_dx);
-        int dy = decel_lookup(raw_dy);
-        /* decel_lookup()は|raw|>1024を1024にクランプして変換するため、
-         * オーバーフロー判定の閾値もそれに合わせる（XEiJ準拠、通常の速度の
-         * 動きでは1024ドット/RTSに達することはまず無くstatusは立たない）。 */
-        uint8_t status = 0;
-        if (raw_dx > 1024)
-            status |= 0x10u; /* Xオーバフロー */
-        if (raw_dx < -1024)
-            status |= 0x20u; /* Xアンダフロー */
-        if (raw_dy > 1024)
-            status |= 0x40u; /* Yオーバフロー */
-        if (raw_dy < -1024)
-            status |= 0x80u; /* Yアンダフロー */
-        if (scc->btn_left)
-            status |= 0x01u;
-        if (scc->btn_right)
-            status |= 0x02u;
-        scc->rx_data[0] = status;
-        scc->rx_data[1] = (uint8_t)(int8_t)dx;
-        scc->rx_data[2] = (uint8_t)(int8_t)dy;
-        scc->rx_count = 3;
-        scc->rx_index = 0;
-        if (scc->wr1 & 0x18u)
-            scc->recv_request = 1;
+        if (scc_relative_mode(scc))
+            scc_queue_relative_packet(scc);
+        else
+            scc_queue_iocs_packet(scc);
     }
     scc->wr5 = val;
     scc->rts_prev = rts_now;
+}
+
+/* WR2(ch A/B 共有)。値によって移動量の作り方が変わるため、相対モードの
+ * 送信位置は次のパケットでそろえ直す。 */
+static void scc_wr2_write(scc_t *scc, uint8_t val) {
+    scc->wr2 = val;
+    scc->rel_synced = 0;
 }
 
 /* WR9 bit7-6: 01=ch Bリセット, 11=HWリセット。受信状態・RTSエッジ検出を
@@ -167,7 +239,7 @@ static uint8_t scc_read_b(scc_t *scc, int is_data) {
     case 2:
         return scc_vector(scc);
     default:
-        return 0x00u; /* RR3含め本実装では常に0（ソフトはここを見ない） */
+        return 0x00u; /* RR3はch B側では常に0（実チップ仕様）。他も未実装 */
     }
 }
 
@@ -190,7 +262,7 @@ static void scc_write_b(scc_t *scc, int is_data, uint8_t val) {
         scc->wr1 = val;
         break;
     case 2:
-        scc->wr2 = val;
+        scc_wr2_write(scc, val);
         break;
     case 5:
         scc_wr5_write(scc, val);
@@ -230,6 +302,18 @@ static void scc_ius_reset_a(scc_t *scc) {
         scc->recv_request_a = 1;
 }
 
+/* RR3(割り込み要因、ch A でのみ読める)。受信割り込みが許可されていて
+ * 未読データがあるチャネルの Rx IP を立てる。NetBSD の zsc_intr_hard() は
+ * これを見て受信処理を呼ぶ（Human68k の IOCS は読まない）。 */
+static uint8_t scc_rr3_a(const scc_t *scc) {
+    uint8_t rr3 = 0;
+    if (scc->rx_count > 0 && (scc->wr1 & SCC_WR1_RX_INT_MASK))
+        rr3 |= SCC_RR3_CHB_RX_IP;
+    if (scc->rx_a_count > 0 && (scc->wr1_a & SCC_WR1_RX_INT_MASK))
+        rr3 |= SCC_RR3_CHA_RX_IP;
+    return rr3;
+}
+
 /* ch A(RS-232C)の透過データ経路。
  * WR3/4/5(キャラクタ長・パリティ・ストップビット等)は書き込みを保持
  * するのみでタイミング動作には反映しない。WR2(ベクタベース)とWR9
@@ -242,6 +326,8 @@ static uint8_t scc_read_a(scc_t *scc, int is_data) {
         uint8_t v = scc->rx_a[scc->rx_a_head];
         scc->rx_a_head = (scc->rx_a_head + 1) % SCC_CH_A_RING_CAP;
         scc->rx_a_count--;
+        if (scc->rx_a_count == 0)
+            scc->recv_request_a = 0; /* 読み切ったら要求を取り下げる（ch B と同じ） */
         return v;
     }
     if (scc->wr0_regsel_a == 0)
@@ -250,6 +336,8 @@ static uint8_t scc_read_a(scc_t *scc, int is_data) {
     scc->wr0_regsel_a = 0;
     if (reg == 2)
         return scc->wr2; /* RR2(ch A)は未修飾のベクタを返す(実チップ仕様) */
+    if (reg == 3)
+        return scc_rr3_a(scc);
     if (reg == 9)
         return scc->wr9;
     return 0x00u;
@@ -280,7 +368,7 @@ static void scc_write_a(scc_t *scc, int is_data, uint8_t val) {
         scc->wr1_a = val;
         break;
     case 2:
-        scc->wr2 = val;
+        scc_wr2_write(scc, val);
         break;
     case 3:
         scc->wr3_a = val;
@@ -326,6 +414,10 @@ void scc_set_mem_read32(scc_t *scc, scc_mem_read32_fn fn, void *ctx) {
 }
 
 void scc_rebase_host_pos(scc_t *scc) {
+    if (scc_relative_mode(scc)) {
+        scc->rel_synced = 0; /* $0ACE は使わない。次のパケットでそろえ直す */
+        return;
+    }
     if (!scc->mem_read32)
         return;
     uint32_t cur = scc->mem_read32(scc->mem_read32_ctx, IOCS_MOUSE_CURSOR_XY);
@@ -341,6 +433,11 @@ void scc_mouse_set_host_pos(scc_t *scc, int x, int y) {
 void scc_mouse_button(scc_t *scc, int left, int right) {
     scc->btn_left = (uint8_t)(left != 0);
     scc->btn_right = (uint8_t)(right != 0);
+}
+
+void scc_mouse_resync(scc_t *scc) {
+    if (scc_relative_mode(scc))
+        scc->rel_synced = 0;
 }
 
 int scc_pending_irq(const scc_t *scc) {

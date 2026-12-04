@@ -2419,6 +2419,10 @@ void x68k_bus_scc_mouse_button(x68k_bus_t *bus, int left, int right) {
     scc_mouse_button(&bus->scc, left, right);
 }
 
+void x68k_bus_scc_mouse_enter(x68k_bus_t *bus) {
+    scc_mouse_resync(&bus->scc);
+}
+
 int x68k_bus_scc_pending_irq(const x68k_bus_t *bus) {
     return scc_pending_irq(&bus->scc);
 }
