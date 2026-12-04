@@ -159,9 +159,9 @@ pal_aux_window_t *update_disk_window(x68k_bus_t *bus, pal_aux_window_t *win) {
                 } else {
                     pending_select_scsi_id = scsi_id;
                     /* ユニットの現在の種別で拡張子を絞る（CD-ROMドライブにHDS、
-                     * MOドライブにCCDを誤って挿さないようにする）。 */
+                     * MOドライブにCCD/ISOを誤って挿さないようにする）。 */
                     const char *filter =
-                        x68k_bus_scsi_unit_is_cdrom(bus, scsi_id) ? "ccd" : "hds";
+                        x68k_bus_scsi_unit_is_cdrom(bus, scsi_id) ? "ccd;iso" : "hds";
                     pal_aux_window_open_file_dialog(win, filter);
                 }
             }

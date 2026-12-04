@@ -77,11 +77,11 @@ static int file_starts_with_clonecd(const char *path) {
     return n == sizeof(buf) && memcmp(buf, "[CloneCD]", sizeof(buf)) == 0;
 }
 
-/* 拡張子が.ccd(大小無視)、または内容が"[CloneCD]"で始まればCD-ROMと判定する。
+/* 拡張子が.ccd(大小無視)、または内容が"[CloneCD]"で始まればCloneCDと判定する。
  * 拡張子だけに頼らないのは.imgを直接指定された場合にも(HDD経路のX68SCSI1署名
  * チェックで)分かりやすく失敗させるため（docs/ix68k-internals/design/scsi_design.md
- * §4）。 */
-static int scsi_path_is_cdrom(const char *path) {
+ * §4）。ISOは拡張子だけで判定するため、scsi_attach()がこれより先に振り分ける。 */
+static int scsi_path_is_clonecd(const char *path) {
     return path_has_ccd_extension(path) || file_starts_with_clonecd(path);
 }
 
@@ -242,6 +242,21 @@ static int scsi_ccd_parse(FILE *fp, scsi_unit_t *unit, int *out_scrambled, int *
     return (unit->cd_track_count > 0 && unit->disk_end_record > 0) ? 0 : -1;
 }
 
+/* 開いたイメージをCD-ROMユニットとして確定させる(CloneCD・ISO共通)。
+ * TOC(cd_*トラック情報)とdisk_end_recordは呼び出し元で設定済みの前提。 */
+static void cdrom_finish_attach(scsi_unit_t *unit, FILE *fp, uint32_t raw_sector_size,
+                                uint32_t user_data_offset) {
+    unit->fp = fp;
+    unit->bytes_per_record = SCSI_CD_BLOCK_SIZE;
+    unit->removable = 1;
+    unit->kind = SCSI_UNIT_CDROM;
+    unit->write_protected = 1;
+    unit->cd_raw_sector_size = raw_sector_size;
+    unit->cd_user_data_offset = user_data_offset;
+    unit->present = 1;
+    unit->attention_pending = 1;
+}
+
 static int attach_cdrom(scsi_unit_t *unit, const char *ccd_path) {
     FILE *ccd_fp = fopen(ccd_path, "rb");
     if (!ccd_fp)
@@ -290,16 +305,64 @@ static int attach_cdrom(scsi_unit_t *unit, const char *ccd_path) {
         return -1;
     }
 
-    unit->fp = img_fp;
-    unit->bytes_per_record = SCSI_CD_BLOCK_SIZE;
-    unit->removable = 1;
-    unit->kind = SCSI_UNIT_CDROM;
-    unit->write_protected = 1;
-    unit->cd_raw_sector_size = SCSI_CD_RAW_SECTOR;
-    unit->cd_user_data_offset = SCSI_CD_MODE1_OFFSET;
-    unit->present = 1;
-    unit->attention_pending = 1;
+    cdrom_finish_attach(unit, img_fp, SCSI_CD_RAW_SECTOR, SCSI_CD_MODE1_OFFSET);
     return 0;
+}
+
+/* ---- CD-ROM (ISO-9660: .iso) ---- */
+
+static int path_has_iso_extension(const char *path) {
+    size_t len = strlen(path);
+    return len >= 4 && strcasecmp(path + len - 4, ".iso") == 0;
+}
+
+/* 2048B/セクタのISOイメージを、Mode1データトラック1本だけのCD-ROMとして接続する
+ * （docs/ix68k-internals/design/scsi_design.md §4）。.isoは単一ファイルなので
+ * img_pathはNULLのまま。 */
+static int attach_iso(scsi_unit_t *unit, const char *iso_path) {
+    FILE *fp = fopen(iso_path, "rb");
+    if (!fp)
+        return -1;
+    if (fseek(fp, 0, SEEK_END) != 0) {
+        fprintf(stderr, "SCSI CD-ROM: %s のサイズを取得できません\n", iso_path);
+        fclose(fp);
+        return -1;
+    }
+    long iso_size = ftell(fp);
+    if (iso_size < 0) {
+        /* longで表せない(2GB超のWindows等)場合もここに来る。 */
+        fprintf(stderr, "SCSI CD-ROM: %s のサイズを取得できません(2GB超の可能性)\n", iso_path);
+        fclose(fp);
+        return -1;
+    }
+    if (iso_size == 0 || iso_size % SCSI_CD_ISO_SECTOR != 0) {
+        fprintf(stderr, "SCSI CD-ROM: %s のサイズ(%ldバイト)が%dの倍数ではありません\n",
+                iso_path, iso_size, SCSI_CD_ISO_SECTOR);
+        fclose(fp);
+        return -1;
+    }
+
+    uint32_t sectors = (uint32_t)(iso_size / SCSI_CD_ISO_SECTOR);
+    unit->cd_first_track = 1;
+    unit->cd_last_track = 1;
+    unit->cd_track_count = 1;
+    unit->cd_tracks[0].track_no = 1;
+    unit->cd_tracks[0].adr_control = SCSI_CD_ISO_ADR_CONTROL;
+    unit->cd_tracks[0].start_lba = 0;
+    unit->cd_leadout_adr_control = SCSI_CD_ISO_ADR_CONTROL;
+    unit->disk_end_record = sectors; /* リードアウトLBA */
+
+    cdrom_finish_attach(unit, fp, SCSI_CD_ISO_SECTOR, SCSI_CD_ISO_OFFSET);
+    return 0;
+}
+
+/* パスの形式に応じた接続処理を選ぶ。ISOは中身を読まずに拡張子で決める。 */
+static int attach_by_format(scsi_unit_t *unit, const char *path) {
+    if (path_has_iso_extension(path))
+        return attach_iso(unit, path);
+    if (scsi_path_is_clonecd(path))
+        return attach_cdrom(unit, path);
+    return attach_hdd(unit, path);
 }
 
 /* ---- 公開API ---- */
@@ -309,7 +372,7 @@ int scsi_attach(scsi_t *spc, int id, const char *path) {
         return -1;
     scsi_unit_t tmp;
     memset(&tmp, 0, sizeof(tmp));
-    int rc = scsi_path_is_cdrom(path) ? attach_cdrom(&tmp, path) : attach_hdd(&tmp, path);
+    int rc = attach_by_format(&tmp, path);
     if (rc != 0) {
         if (tmp.fp)
             fclose(tmp.fp);

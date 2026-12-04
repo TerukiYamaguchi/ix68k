@@ -93,7 +93,7 @@ Write(6)/(10) は差分だけへ書き込みます。CD-ROM・MOには指定で�
 保存後のゲスト書込みはloadで見えなくなります。差分ファイル自体のマージ・圧縮・複数プロセス共有は
 未対応です。回帰は `tests/scsi_wp_test.c` と `tests/bus_snapshot_test.c` が担います。
 
-### CD-ROM(CloneCD)対応状況
+### CD-ROM(CloneCD・ISO)対応状況
 
 現行仕様は`docs/ix68k-internals/design/scsi_design.md`参照。`scsi_unit_t`に
 `kind`(`SCSI_UNIT_DISK`/`SCSI_UNIT_CDROM`)・`write_protected`を追加し、
@@ -134,6 +134,17 @@ Write(6)/(10) は差分だけへ書き込みます。CD-ROM・MOには指定で�
   docstringにCD-ROM(.ccd指定)の説明を追記。`docs/x68k-usage/freeware/SUSIE.X.md`
   の検証状態を📖→✅へ更新。GUI(`src/ui/disk_window.c`のユニット種別表示)は
   設計文書で任意項目のため見送り。
+- **ISO対応**: `.iso`（大小無視、2048B/セクタ）を拡張子で判定し、単一Mode1データトラック
+  （トラック1=LBA0、リードアウト=セクタ数、ADR/Control=`0x14`）のCD-ROMとして接続します。
+  サイズが0または2048の倍数でないファイルは拒否します。`cd_raw_sector_size=2048`・
+  `cd_user_data_offset=0`で読み出し経路はCloneCDと共通。ディスクウィンドウのCD-ROMの
+  ファイル選択は`.ccd`と`.iso`を表示します。Windowsでは2GBを超えるイメージを接続できません
+  （CloneCDも同じ）。`tests/scsi_cdrom_test.c`で同内容のCloneCDとREAD(10)・READ CAPACITY・
+  READ TOC(LBA/MSF)の応答が一致することを確認します。動作検証（公式`NetBSD-11.1-x68k.iso`を
+  ID2へ接続、060turbo/IPLROM16）: Human68k+SUSIE.Xで`SUSIE -P`のDriver欄が**IS9**・Volume欄が
+  **NETBSD_111**、`DIR E:\x68k\binary\sets`で一覧、`TYPE`した`MD5`がホスト側と一致、MCPでの
+  取り出し・再挿入をreset無しで認識。NetBSD 11.1 GENERICで`mount -t cd9660 /dev/cd0a`し、
+  `base.tgz`等のMD5が配布物の値と一致しました。
 
 ### センスデータ（Request Sense応答）
 
@@ -222,6 +233,7 @@ SPC Hard Error(INTS bit1)・Reset Condition等は`ints`ビット管理のみで�
 
 | 日付 | 内容 |
 |------|------|
+| 2026-12-05 | CD-ROMにISO(`.iso`)の直接接続を追加（単一Mode1データトラック、ADR/Control=`0x14`） |
 | 2026-09-05 | センスデータをSCSI-2固定長18バイト（`SCSI_SENSE_LENGTH`）へ拡張し、`spc_set_sense()`で組み立てを一本化。ASC/ASCQ(バイト12-13)と追加センス長(バイト7)を設定するようにしました。Mode Sense(6)の未対応ページ（NetBSD sd(4)が要求するpage 4/5）はセンスを設定せずCHECK CONDITIONだけ返していたため、続くRequest Senseが全ゼロを返してきました。ILLEGAL REQUEST / ASC=0x24を設定するよう修正。回帰試験は`tests/scsi_status_test.c`の`test_mode_sense_unsupported_page_sets_illegal_request_sense` |
 | 2026-09-05 | COMMANDフェーズのCDB長確定を`spc_store_out_byte()`へ共通化し、`SCMD`=Set ACK/REQ経路だけでなく`DREG`書き込み（プログラム転送/DMAC）経路からも通るようにしました。DREG経路の完了判定に`buf_index == buf_limit`を追加。NetBSD/x68kの`spc`ドライバはCDBをTransfer+DREG連続書き込みで送るため、従来は先頭1バイトしか受領できず`INTS.CC`が発火せず`scsibus0: waiting 2 seconds for devices to settle...`で停止してきました。回帰試験は`tests/scsi_dreg_cdb_test.c`。動作検証: NetBSD 10.1(GENERIC)がsd0〜sd7のプローブを完走し`root on sd0a`のマウントまで到達 |
 | 2026-09-06 | DREG read/writeを`SSTS.TRIP && TC != 0`でゲートし、短いDATA IN応答の完了後に余剰DREGアクセスがSTATUS/MSG INを消費しないようにしました。SSTS.DF/DEを実データ残量で更新し、18バイトのREQUEST SENSEへ32バイトを要求する回帰試験で、18バイト時点のDFクリア・DEセット・TC=14維持および32回読出し後のSTATUS維持を確認します。 |

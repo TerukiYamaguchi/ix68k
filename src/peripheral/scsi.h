@@ -25,16 +25,21 @@
  * SCSI-2の標準サイズで、byte 7の追加センス長は SCSI_SENSE_LENGTH - 8 になる。 */
 #define SCSI_SENSE_LENGTH  18
 
-/* CD-ROM(CloneCD)関連定数。docs/ix68k-internals/design/scsi_design.md §4準拠。 */
-#define SCSI_CD_MAX_TRACKS    99
-#define SCSI_CD_RAW_SECTOR    2352 /* CloneCD .imgの1セクタ */
-#define SCSI_CD_MODE1_OFFSET  16   /* 同期12B+ヘッダ4B。ユーザデータの先頭 */
-#define SCSI_CD_BLOCK_SIZE    2048 /* CD-ROMの論理ブロック長 */
-#define SCSI_CD_LEADOUT_TRACK 0xAA
+/* CD-ROM(CloneCD・ISO)関連定数。docs/ix68k-internals/design/scsi_design.md §4準拠。 */
+#define SCSI_CD_MAX_TRACKS      99
+#define SCSI_CD_RAW_SECTOR      2352 /* CloneCD .imgの1セクタ */
+#define SCSI_CD_MODE1_OFFSET    16   /* 同期12B+ヘッダ4B。ユーザデータの先頭 */
+#define SCSI_CD_BLOCK_SIZE      2048 /* CD-ROMの論理ブロック長 */
+#define SCSI_CD_ISO_SECTOR      2048 /* ISOイメージの1セクタ(ユーザデータのみ) */
+#define SCSI_CD_ISO_OFFSET      0    /* ISOはセクタ先頭がユーザデータ */
+/* ISOを単一Mode1データトラックとして見せるときのTOCのADR<<4|Control。
+ * ADR=1(Qサブチャネルが位置情報)、Control=4(データトラック・デジタルコピー不可)。 */
+#define SCSI_CD_ISO_ADR_CONTROL 0x14
+#define SCSI_CD_LEADOUT_TRACK   0xAA
 
 typedef enum {
     SCSI_UNIT_DISK = 0,  /* HDD/MO。X68SCSI1ヘッダ付きrawイメージ */
-    SCSI_UNIT_CDROM = 1, /* CD-ROM。CloneCDイメージ(.ccd+.img) */
+    SCSI_UNIT_CDROM = 1, /* CD-ROM。CloneCDイメージ(.ccd+.img)またはISOイメージ(.iso) */
 } scsi_unit_kind_t;
 
 typedef struct {
@@ -53,7 +58,7 @@ typedef struct {
     int removable;             /* デバイスパラメータ$0F(EJ)!=0: リムーバブルメディア(MO等)。
                                 * Inquiry応答のRMBビットに反映する。CD-ROMでは常に1。 */
     char *path;                /* 表示用イメージファイルパス。NULL=メディア無し。 */
-    char *img_path;            /* CloneCDの.img実パス。通常のHDD/MOはNULL。 */
+    char *img_path;            /* CloneCDの.img実パス。HDD/MO・ISOはNULL。 */
     media_fp_t media_fp;
     int present;           /* 1=このIDにドライブが存在する(SELECTに応答する)。
                             * リムーバブルはfp==NULLでもドライブが存在し得る。 */
@@ -64,12 +69,13 @@ typedef struct {
     scsi_overlay_t *overlay; /* 明示指定時の固定HDD用copy-on-write差分。 */
 
     /* CD-ROM専用フィールド(kind==SCSI_UNIT_CDROMのときのみ有効) */
-    uint32_t cd_raw_sector_size;  /* .imgの1セクタの生バイト数(通常2352) */
-    uint32_t cd_user_data_offset; /* セクタ先頭からユーザデータまでのオフセット(Mode1=16) */
+    uint32_t cd_raw_sector_size;  /* 1セクタの生バイト数(CloneCD=2352、ISO=2048) */
+    uint32_t cd_user_data_offset; /* ユーザデータの開始位置(CloneCD Mode1=16、ISO=0) */
     uint8_t cd_first_track, cd_last_track;
     scsi_cd_track_t cd_tracks[SCSI_CD_MAX_TRACKS];
     int cd_track_count;
-    uint8_t cd_leadout_adr_control; /* .ccd Point=0xA2エントリのADR<<4|Control。
+    uint8_t cd_leadout_adr_control; /* .ccd Point=0xA2エントリのADR<<4|Control
+                                     * (ISOはSCSI_CD_ISO_ADR_CONTROL)。
                                      * READ TOCのリードアウトディスクリプタに使う。 */
 } scsi_unit_t;
 
@@ -115,8 +121,9 @@ uint8_t scsi_read8(scsi_t *spc, uint32_t off);
 void scsi_write8(scsi_t *spc, uint32_t off, uint8_t val);
 
 /* イメージをid(0-6)へ接続する。ファイル先頭の署名/拡張子で形式を自動判別する:
- *   "X68SCSI1" ヘッダ           → HDD/MO (SCSI_UNIT_DISK)
+ *   拡張子.iso                    → CD-ROM (SCSI_UNIT_CDROM、単一Mode1データトラック)
  *   拡張子.ccd または先頭"[CloneCD]" → CD-ROM (SCSI_UNIT_CDROM、対の.imgも開く)
+ *   "X68SCSI1" ヘッダ           → HDD/MO (SCSI_UNIT_DISK)
  * 戻り値: 0=成功, -1=ID・ファイルI/O・署名・形式判別のエラー。 */
 int scsi_attach(scsi_t *spc, int id, const char *path);
 int scsi_enable_overlay(scsi_t *spc, int id, const char *path);
@@ -134,7 +141,7 @@ int scsi_attach_empty_removable(scsi_t *spc, int id);
 /*
  * メディア未挿入の空CD-ROMドライブをid(0-6)へ接続する。scsi_attach_empty_removable()と
  * 同様だがkind=SCSI_UNIT_CDROM・write_protected=1を設定する。後からscsi_attach()で
- * .ccdイメージを挿入できる。戻り値: 0=成功, -1=失敗（idが範囲外）。
+ * .ccd/.isoイメージを挿入できる。戻り値: 0=成功, -1=失敗（idが範囲外）。
  */
 int scsi_attach_empty_cdrom(scsi_t *spc, int id);
 void scsi_media_changed(scsi_t *spc);

@@ -1602,8 +1602,9 @@ def disk(action: str, media: str = "fd", index: int = 0, path: str = "") -> str:
     反映されない。
 
     SCSI・CD-ROM: pathに拡張子.ccd（大小無視）のCloneCDイメージ（同ディレクトリに
-    対の.imgが必要）を指定するとCD-ROMとして接続される（形式は拡張子/ファイル内容
-    から自動判別、mediaやpathの書式に専用の指定は不要）。CD-ROMは常にリムーバブル
+    対の.imgが必要）、または拡張子.iso（大小無視、2048バイト/セクタ）のISOイメージを
+    指定するとCD-ROMとして接続される（形式は拡張子/ファイル内容から自動判別、media
+    やpathの書式に専用の指定は不要）。CD-ROMは常にリムーバブル
     扱いのため、他のMO等と同じくreset無しでメディア交換が反映される。書き込み系
     コマンドはDATA PROTECTで拒否される。CONFIG.SYSに`DEVICE = \\SYS\\SUSIE.X
     -ID<n> *:`を登録済みのドライブへ接続すると、SUSIE.XのDriver欄がIS9・

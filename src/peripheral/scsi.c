@@ -392,8 +392,9 @@ static void spc_bus_free_phase(scsi_t *spc) {
 /* lba起点でnblocks分のユーザデータをunitのイメージからdstへ読み込む単一の分岐点
  * （docs/ix68k-internals/design/scsi_design.md §4）。
  * DISK : bytes_per_record単位の連続領域を一括freadする(従来ロジック)。
- * CDROM: 1セクタごとにcd_raw_sector_size(2352B)単位でシークし、
- *        cd_user_data_offset(Mode1=16B)からbytes_per_record(2048B)だけ抜き出す。
+ * CDROM: 1セクタごとにcd_raw_sector_size(CloneCD=2352B、ISO=2048B)単位でシークし、
+ *        cd_user_data_offset(CloneCD Mode1=16B、ISO=0B)からbytes_per_record(2048B)だけ
+ *        抜き出す。
  * 戻り値: 1=成功, 0=失敗(I/Oエラー)。呼び出し元が範囲・バッファ長を検証済みの前提。 */
 static int scsi_unit_read(scsi_unit_t *unit, uint32_t lba, uint32_t nblocks, uint8_t *dst) {
     if (unit->kind == SCSI_UNIT_CDROM) {

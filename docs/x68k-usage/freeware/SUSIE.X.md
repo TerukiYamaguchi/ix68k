@@ -158,6 +158,8 @@ run_command("SUSIE E: -R")          # E:の常駐解除
 disk(action="insert", media="scsi", index=2, path="/path/to/image.ccd")
                                      # CD-ROM(CloneCD)イメージの挿入。拡張子.ccdで
                                      # 自動判別（media="scsi"のまま、専用引数は無い）
+disk(action="insert", media="scsi", index=2, path="/path/to/image.iso")
+                                     # CD-ROM(ISO)イメージの挿入。拡張子.isoで自動判別
 ```
 
 CONFIG.SYSで`DEVICE = \SYS\SUSIE.X -ID<n> *:`を常駐登録した場合、対象IDに
@@ -169,6 +171,9 @@ CONFIG.SYSで`DEVICE = \SYS\SUSIE.X -ID<n> *:`を常駐登録した場合、対�
 
 - 検証: ✅ CD-ROM(CloneCD)経路をix68k検証済み（対象イメージ
   `disk/Gekkan Dennou Club Perfect Collection Vol. 1-50 [CD]/`）。
+- 検証: ✅ CD-ROM(ISO)経路をix68k検証済み（公式`NetBSD-11.1-x68k.iso`をID2へ接続）。
+  `SUSIE -P`で`E: *SUSIE*(IS9) SCSI CD-ROM(ID2,U0) [RP] ... 305M E:NETBSD_111`と表示され、
+  `DIR`・`TYPE`で中身が読め、MCPでの取り出し・再挿入もreset無しで認識しました。
 - 出典アーカイブ: `sse_121a.lzh`（本文中の逆アセンブル資料ディレクトリ内に展開済み、`susie.doc`/`susie.x`/`SOURCE/`等を同梱）。
 - コマンドライン新規常駐（`SUSIE -ID2 *:`）: `E: *SUSIE*(IS9) SCSI CD-ROM(ID2,U0)
   [RP] ... 203M E:MKCDP0001`と表示され、`DIR E:`でISO-9660のディレクトリ/

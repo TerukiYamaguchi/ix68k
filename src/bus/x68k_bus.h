@@ -769,7 +769,7 @@ const char *x68k_bus_scsi_disk_path(const x68k_bus_t *bus, int id);
 int x68k_bus_scsi_unit_removable(const x68k_bus_t *bus, int id);
 
 /*
- * id (0-6) のユニットがCD-ROM(CloneCD)かどうかを返す
+ * id (0-6) のユニットがCD-ROM(CloneCD・ISO)かどうかを返す
  * （ディスク選択ウィンドウでの表示・ファイルダイアログの拡張子フィルタ選択用）。
  * 1=CD-ROM、0=HDD/MO等それ以外。
  */

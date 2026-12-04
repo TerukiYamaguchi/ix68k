@@ -18,7 +18,7 @@ DMAC ch1、SCSI ターゲットで構成します。本書は現行仕様を定�
 | SCSI BIOS ROM | ✅ | `$FC0000–$FC1FFF` の 8 KiB `SCSI16IN` |
 | HDD/MO | ✅ | `X68SCSI1` ヘッダ付き raw イメージ |
 | 固定HDD COW差分 | ✅ | `scsi_overlayN` 指定時のみ。base HDSは不変 |
-| CD-ROM | ✅ | CloneCD の Mode1 データトラック |
+| CD-ROM | ✅ | CloneCD の Mode1 データトラック、ISO（`.iso`） |
 | DMAC ch1 転送 | ✅ | DREG を1バイトずつ経由 |
 | IOI 割り込み | ✅ | IPL1、固定ベクタ `$6C` |
 | 内蔵 SASI/HDC | ✅ | `$E96000`、SCSI ユニット配列を共有 |
@@ -47,13 +47,26 @@ DMAC ch1、SCSI ターゲットで構成します。本書は現行仕様を定�
 | --- | --- | --- |
 | SPC 状態機械 | `src/peripheral/scsi.c` | 選択、フェーズ、CDB、応答、センス |
 | SASI/HDC 状態機械 | `src/peripheral/sasi.c` | 内蔵 HDC の選択、CDB、1バイトセンス |
-| メディア接続 | `src/peripheral/scsi_media.c` | raw HDD/MO・CloneCD の解析と入出力 |
+| メディア接続 | `src/peripheral/scsi_media.c` | raw HDD/MO・CloneCD・ISO の解析と入出力 |
 | バス・DMAC・IOI | `src/bus/x68k_bus.c` | MMIO、ch1、IRQ、接続 API |
 | ROM | `src/peripheral/scsi_rom_data.h` | `$FC0000` の SCSI16IN |
 
 HDD/MO は `X68SCSI1` ヘッダからブロック長と総ブロック数を得ます。CD-ROM は `.ccd` と対の
 `.img` を使い、2352 バイトの Mode1 セクタから先頭16バイトを除いた 2048 バイトを論理ブロック
 として提供します。
+
+CD-ROM は ISO-9660 イメージ（`.iso`、2048 バイト/セクタ）も受け付けます。ISO は拡張子（大小無視）
+だけで判定し、中身は見ません。`scsi_attach()` は `.iso` → CloneCD（拡張子 `.ccd` または先頭
+`[CloneCD]`）→ `X68SCSI1` の順に振り分けます。ISO は Mode1 データトラック1本だけの CD-ROM として
+見せます。トラック1は LBA 0 から始まり、リードアウト LBA はファイルのセクタ数です。ファイルサイズが
+0 または 2048 の倍数でない場合は接続しません。ISO はファイル1つなので `img_path` は NULL です。
+読み出しはユニットごとの `cd_raw_sector_size`（ISO=2048）と `cd_user_data_offset`（ISO=0）だけで
+CloneCD と共通の経路を通ります。
+
+ISO の TOC の ADR/Control は、トラック1・リードアウトとも `0x14`（ADR=1、Control=4：データトラック、
+デジタルコピー不可）とします。市販 CD を CloneCD で吸い出した `.ccd` は Control=6（デジタルコピー可）の
+ことがありますが、ゲストがデータトラックの判別に使うのは bit2 だけなので、どちらでも読み出しには
+影響しません。
 
 ## 5. インターフェースと転送
 
@@ -120,7 +133,10 @@ prepare段階で必要な複製を全て確保します。commitは準備済み�
 ## 8. 互換性・既知の制約
 
 - LUN ごとのセンス保存はなく、SPC 全体で共有します。
-- CD-ROM は CloneCD の非スクランブル Mode1 データトラックだけを受け付け、音声トラックは未対応。
+- CD-ROM は CloneCD の非スクランブル Mode1 データトラックと、ISO（`.iso`）だけを受け付け、音声トラック、
+  `.cue`/`.bin`、Mode2 は未対応。
+- CD-ROM イメージのサイズは C の `long` で扱うため、`long` が 32 ビットの Windows では 2GB を超える
+  イメージを接続できません。
 - Mode Select のパラメータ、Start-Stop のイジェクト、Prevent-Allow は内容を解釈しません。
 - 未実装コマンドは CHECK CONDITION で終了します。
 - SPC の Hard Error、Reset Condition、パリティ関連の詳細な発生試験は未完了です。
@@ -132,7 +148,7 @@ prepare段階で必要な複製を全て確保します。commitは準備済み�
 | 観点 | テスト | 期待結果 |
 | --- | --- | --- |
 | ステータス・センス・LUN | `tests/scsi_status_test.c` | CHECK CONDITION と18バイトセンスが一致 |
-| CD-ROM | `tests/scsi_cdrom_test.c` | 読み出し、TOC、LBA/MSF、要求長を処理 |
+| CD-ROM | `tests/scsi_cdrom_test.c` | 読み出し、TOC、LBA/MSF、要求長を処理。ISO と同内容の CloneCD の応答が一致 |
 | 書込み保護 | `tests/scsi_wp_test.c` | 自動判定、トグル、DATA PROTECT を確認 |
 | COW差分 | `tests/scsi_wp_test.c` | 読取り専用baseを変更せずWrite(6)/Read(6)が往復する |
 | COW＋スナップショット | `tests/bus_snapshot_test.c` | 差分書込み後に保存し、追加書込みをloadで巻き戻す |
@@ -153,3 +169,4 @@ prepare段階で必要な複製を全て確保します。commitは準備済み�
 | 2026-09-11 | 現行仕様を HDD ブート・CD-ROM の設計記録から分離して新設 |
 | 2026-09-11 | SASI の選択/LUN、MO の書込み保護を Issue 別設計から統合 |
 | 2026-11-02 | 固定HDD向け明示COW差分と、差分索引を含むメモリ内スナップショット復元を追加 |
+| 2026-12-05 | CD-ROM に ISO（`.iso`）の直接接続を追加 |

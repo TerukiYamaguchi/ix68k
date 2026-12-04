@@ -1,4 +1,4 @@
-/* SCSI CD-ROM(CloneCD)メディア層の単体テスト(P1)。
+/* SCSI CD-ROM(CloneCD・ISO)メディア層の単体テスト(P1)。
  * docs/ix68k-internals/design/scsi_design.md §4/§9準拠。ローカルの実イメージ(245MB)には
  * 依存せず、数セクタの最小CloneCDフィクスチャ(.ccd+.img)を都度生成して検証する。
  * 実イメージによる確認は統合テスト(P2以降、MCP/動作検証)として別枠。 */
@@ -63,10 +63,35 @@ static void write_fixture_img(const char *path, uint32_t n_sectors) {
     fclose(fp);
 }
 
+/* n_sectors分のISOイメージ(2048B/セクタ)を書く。各セクタの内容は
+ * write_fixture_img()のユーザデータ部分と同じパターンにする（同内容のCloneCDと
+ * 読み出し結果を突き合わせるため）。 */
+static void write_fixture_iso(const char *path, uint32_t n_sectors) {
+    FILE *fp = fopen(path, "wb");
+    assert(fp != NULL);
+    uint8_t sector[FIX_USER_SIZE];
+    for (uint32_t i = 0; i < n_sectors; i++) {
+        for (int j = 0; j < FIX_USER_SIZE; j++)
+            sector[j] = (uint8_t)(i * 31 + j);
+        size_t written = fwrite(sector, 1, sizeof(sector), fp);
+        assert(written == sizeof(sector));
+    }
+    fclose(fp);
+}
+
+/* 指定バイト数の任意内容ファイルを書く（不正サイズのISOの再現用）。 */
+static void write_fixture_bytes(const char *path, size_t n_bytes) {
+    FILE *fp = fopen(path, "wb");
+    assert(fp != NULL);
+    for (size_t i = 0; i < n_bytes; i++)
+        assert(fputc((int)(i & 0xFF), fp) != EOF);
+    fclose(fp);
+}
+
 /* 最小の.ccdを書く。単一データトラック(トラック1、LBA0開始、Mode1)、
- * リードアウトLBA=leadout_lba。実物(disk/配下の対象イメージ)と同じ
- * Point/ADR/Control構成(ADR=0x01, Control=0x06)。 */
-static void write_fixture_ccd(const char *path, uint32_t leadout_lba) {
+ * リードアウトLBA=leadout_lba、全エントリのADR=0x01・Control=control。 */
+static void write_fixture_ccd_with_control(const char *path, uint32_t leadout_lba,
+                                           unsigned control) {
     FILE *fp = fopen(path, "wb");
     assert(fp != NULL);
     fprintf(fp,
@@ -80,33 +105,39 @@ static void write_fixture_ccd(const char *path, uint32_t leadout_lba) {
             "[Entry 0]\r\n"
             "Point=0xa0\r\n"
             "ADR=0x01\r\n"
-            "Control=0x06\r\n"
+            "Control=0x%02x\r\n"
             "PMin=1\r\n"
             "PSec=0\r\n"
             "PFrame=0\r\n"
             "[Entry 1]\r\n"
             "Point=0xa1\r\n"
             "ADR=0x01\r\n"
-            "Control=0x06\r\n"
+            "Control=0x%02x\r\n"
             "PMin=1\r\n"
             "PSec=0\r\n"
             "PFrame=0\r\n"
             "[Entry 2]\r\n"
             "Point=0xa2\r\n"
             "ADR=0x01\r\n"
-            "Control=0x06\r\n"
+            "Control=0x%02x\r\n"
             "PLBA=%u\r\n"
             "[Entry 3]\r\n"
             "Point=0x01\r\n"
             "ADR=0x01\r\n"
-            "Control=0x06\r\n"
+            "Control=0x%02x\r\n"
             "PLBA=0\r\n"
             "[TRACK 1]\r\n"
             "MODE=1\r\n"
             "FLAGS= DCP\r\n"
             "INDEX 1=0\r\n",
-            leadout_lba);
+            control, control, control, leadout_lba, control);
     fclose(fp);
+}
+
+/* 実物(disk/配下の対象イメージ)と同じPoint/ADR/Control構成(ADR=0x01, Control=0x06)
+ * の最小.ccdを書く。 */
+static void write_fixture_ccd(const char *path, uint32_t leadout_lba) {
+    write_fixture_ccd_with_control(path, leadout_lba, 0x06);
 }
 
 static void write_fixture_ccd_scrambled(const char *path, uint32_t leadout_lba) {
@@ -850,6 +881,160 @@ static void test_scsi_unit_is_cdrom_accessor(void) {
     printf("test_scsi_unit_is_cdrom_accessor: OK\n");
 }
 
+/* READ(10)でlbaからnblocks分を読む。 */
+static void read10_blocks(x68k_bus_t *b, int id, uint32_t lba, uint16_t nblocks, uint8_t *out) {
+    select_target(b, id);
+    uint8_t cdb[10] = {
+        0x28,         0, (uint8_t)(lba >> 24),    (uint8_t)(lba >> 16), (uint8_t)(lba >> 8),
+        (uint8_t)lba, 0, (uint8_t)(nblocks >> 8), (uint8_t)nblocks,     0};
+    drive_command10_and_read_data(b, cdb, (int)nblocks * FIX_USER_SIZE, out);
+}
+
+/* ISO: 単一Mode1データトラックのTOC情報を組み立て、img_pathは持たない。 */
+static void test_iso_attach_builds_single_track_toc(void) {
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+
+    char iso_path[300];
+    fixture_path(iso_path, sizeof(iso_path), "scsi_cdrom_test_attach.iso");
+    const uint32_t sectors = 4;
+    write_fixture_iso(iso_path, sectors);
+
+    assert(x68k_bus_scsi_insert(b, 0, iso_path) == 0);
+
+    scsi_unit_t *u = &b->spc_in.units[0];
+    assert(u->kind == SCSI_UNIT_CDROM);
+    assert(u->bytes_per_record == SCSI_CD_BLOCK_SIZE);
+    assert(u->disk_end_record == sectors);
+    assert(u->removable == 1);
+    assert(u->write_protected == 1);
+    assert(u->img_path == NULL);
+    assert(u->cd_raw_sector_size == SCSI_CD_ISO_SECTOR);
+    assert(u->cd_user_data_offset == SCSI_CD_ISO_OFFSET);
+    assert(u->cd_first_track == 1);
+    assert(u->cd_last_track == 1);
+    assert(u->cd_track_count == 1);
+    assert(u->cd_tracks[0].track_no == 1);
+    assert(u->cd_tracks[0].start_lba == 0);
+    assert(u->cd_tracks[0].adr_control == 0x14); /* (ADR<<4)|Control = (1<<4)|4 */
+    assert(u->cd_leadout_adr_control == 0x14);
+
+    x68k_bus_scsi_eject(b, 0);
+    unlink(iso_path);
+    printf("test_iso_attach_builds_single_track_toc: OK\n");
+}
+
+/* 同じ内容のISOとCloneCD(Control=0x04)で、READ(10)・READ CAPACITY・
+ * READ TOC(LBA/MSF)の応答が一致する。 */
+static void test_iso_matches_clonecd(void) {
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+
+    enum { ISO_ID = 0, CCD_ID = 1, SECTORS = 5 };
+    char iso_path[300], ccd_path[300], img_path[300];
+    fixture_path(iso_path, sizeof(iso_path), "scsi_cdrom_test_cmp.iso");
+    fixture_path(ccd_path, sizeof(ccd_path), "scsi_cdrom_test_cmp.ccd");
+    fixture_path(img_path, sizeof(img_path), "scsi_cdrom_test_cmp.img");
+    write_fixture_iso(iso_path, SECTORS);
+    write_fixture_ccd_with_control(ccd_path, SECTORS, 0x04);
+    write_fixture_img(img_path, SECTORS);
+    assert(x68k_bus_scsi_insert(b, ISO_ID, iso_path) == 0);
+    assert(x68k_bus_scsi_insert(b, CCD_ID, ccd_path) == 0);
+    clear_unit_attention(b, ISO_ID);
+    clear_unit_attention(b, CCD_ID);
+
+    /* READ(10): 先頭から全セクタ、および途中のLBAから1ブロック。 */
+    static uint8_t iso_data[SECTORS * FIX_USER_SIZE], ccd_data[SECTORS * FIX_USER_SIZE];
+    read10_blocks(b, ISO_ID, 0, SECTORS, iso_data);
+    read10_blocks(b, CCD_ID, 0, SECTORS, ccd_data);
+    assert(memcmp(iso_data, ccd_data, sizeof(iso_data)) == 0);
+    for (int j = 0; j < FIX_USER_SIZE; j++)
+        assert(iso_data[3 * FIX_USER_SIZE + j] == (uint8_t)(3 * 31 + j));
+    read10_blocks(b, ISO_ID, SECTORS - 1, 1, iso_data);
+    read10_blocks(b, CCD_ID, SECTORS - 1, 1, ccd_data);
+    assert(memcmp(iso_data, ccd_data, FIX_USER_SIZE) == 0);
+
+    /* READ CAPACITY(10) */
+    uint8_t cap_cdb[10] = {0x25, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    uint8_t iso_cap[8], ccd_cap[8];
+    select_target(b, ISO_ID);
+    drive_command10_and_read_data(b, cap_cdb, 8, iso_cap);
+    select_target(b, CCD_ID);
+    drive_command10_and_read_data(b, cap_cdb, 8, ccd_cap);
+    assert(memcmp(iso_cap, ccd_cap, sizeof(iso_cap)) == 0);
+
+    /* READ TOC: MSF=0とMSF=1 */
+    const uint8_t msf_flags[2] = {0x00, 0x02};
+    for (int k = 0; k < 2; k++) {
+        uint8_t toc_cdb[10] = {0x43, msf_flags[k], 0, 0, 0, 0, 0x00, 0x00, 20, 0};
+        uint8_t iso_toc[20], ccd_toc[20];
+        select_target(b, ISO_ID);
+        drive_command10_and_read_data(b, toc_cdb, 20, iso_toc);
+        select_target(b, CCD_ID);
+        drive_command10_and_read_data(b, toc_cdb, 20, ccd_toc);
+        assert(memcmp(iso_toc, ccd_toc, sizeof(iso_toc)) == 0);
+        assert(iso_toc[4 + 1] == 0x14);
+        assert(iso_toc[12 + 2] == SCSI_CD_LEADOUT_TRACK);
+    }
+
+    x68k_bus_scsi_eject(b, ISO_ID);
+    x68k_bus_scsi_eject(b, CCD_ID);
+    unlink(iso_path);
+    unlink(ccd_path);
+    unlink(img_path);
+    printf("test_iso_matches_clonecd: OK\n");
+}
+
+/* 2048の倍数でないISO・空のISOは接続できず、既存メディアも失わない。 */
+static void test_iso_rejects_bad_size(void) {
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+
+    char good_path[300], odd_path[300], empty_path[300];
+    fixture_path(good_path, sizeof(good_path), "scsi_cdrom_test_iso_good.iso");
+    fixture_path(odd_path, sizeof(odd_path), "scsi_cdrom_test_iso_odd.iso");
+    fixture_path(empty_path, sizeof(empty_path), "scsi_cdrom_test_iso_empty.iso");
+    write_fixture_iso(good_path, 2);
+    write_fixture_bytes(odd_path, FIX_USER_SIZE + 1);
+    write_fixture_bytes(empty_path, 0);
+
+    assert(x68k_bus_scsi_insert(b, 0, good_path) == 0);
+    assert(x68k_bus_scsi_insert(b, 0, odd_path) == -1);
+    assert(x68k_bus_scsi_insert(b, 0, empty_path) == -1);
+    assert(strcmp(x68k_bus_scsi_disk_path(b, 0), good_path) == 0);
+    assert(b->spc_in.units[0].disk_end_record == 2);
+
+    x68k_bus_scsi_eject(b, 0);
+    unlink(good_path);
+    unlink(odd_path);
+    unlink(empty_path);
+    printf("test_iso_rejects_bad_size: OK\n");
+}
+
+/* 大文字の拡張子.ISOでも判定でき、1セクタだけのISOも読める。 */
+static void test_iso_uppercase_single_sector(void) {
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+
+    char iso_path[300];
+    fixture_path(iso_path, sizeof(iso_path), "scsi_cdrom_test_one.ISO");
+    write_fixture_iso(iso_path, 1);
+
+    assert(x68k_bus_scsi_insert(b, 0, iso_path) == 0);
+    assert(b->spc_in.units[0].kind == SCSI_UNIT_CDROM);
+    assert(b->spc_in.units[0].disk_end_record == 1);
+    clear_unit_attention(b, 0);
+
+    uint8_t data[FIX_USER_SIZE];
+    read10_blocks(b, 0, 0, 1, data);
+    for (int j = 0; j < FIX_USER_SIZE; j++)
+        assert(data[j] == (uint8_t)j);
+
+    x68k_bus_scsi_eject(b, 0);
+    unlink(iso_path);
+    printf("test_iso_uppercase_single_sector: OK\n");
+}
+
 int main(void) {
     test_cdrom_attach_parses_ccd();
     test_cdrom_read_extracts_user_data();
@@ -872,6 +1057,10 @@ int main(void) {
     test_cdrom_eject_reports_unit_attention();
     test_empty_cdrom_drive();
     test_scsi_unit_is_cdrom_accessor();
+    test_iso_attach_builds_single_track_toc();
+    test_iso_matches_clonecd();
+    test_iso_rejects_bad_size();
+    test_iso_uppercase_single_sector();
     printf("scsi_cdrom_test: all tests passed\n");
     return 0;
 }
