@@ -43,7 +43,7 @@ static int s_native_dot_units = 3;
  * ホストの画面に対して小さいときにユーザーが手動で選ぶ。実機に無い機能なので
  * SRAMには保存しない。実際の初期値は main() が cfg.window_zoom_x10 から与える。 */
 static float s_window_zoom = 1.0f;
-static uint64_t s_boot_time_us = 0; /* $9CA システムワーク更新用: 起動時刻(us) */
+static uint64_t s_boot_time_us = 0; /* run_for_sec 判定用: 起動時刻(us) */
 
 /* CPUクロック（実機標準10MHz + 高速化オプション16/25/33/50MHz）。
  * -cpu-clock 起動オプションまたは設定ファイルの cpu_clock で起動時に決まり、
@@ -1244,26 +1244,11 @@ int main(int argc, char *argv[]) {
         if (cfg.frame_load_us > 0)
             pal_sleep_us((uint64_t)cfg.frame_load_us);
 
-        /* システムワーク$9CA(2バイト)を起動後経過時間(1/100秒、16bit wrap)で
-         * 毎フレーム更新する。IOCS _ONTIME($7F)はTRAP呼び出し時にD0へ直接計算値を
-         * 返すのみでRAM上のシステムワークは更新しないため、SUSIE.X等サードパーティ
-         * ドライバが$9D6/$9CA/$9CC（_ONTIME内部実装が参照する生のワーク変数）を
-         * TRAPを経由せず直接読むと常に0のまま進まず、経過時間待ちループが無限に
-         * 終わらない。$9D6・$9CCは0のまま(未使用)にし、$9CAだけを
-         * 生かすことで GetTime()相当の計算式(($9CA)-($9CC)+((($9D6)/1440%1440)*6000))
-         * が実質($9CA)そのもの=起動後経過1/100秒(mod 65536)を返すようにする。
-         * ただしVBR != 0（NetBSD等がIOCS/Human68k用の低位RAMを捨てて独自のベクタ
-         * テーブルへ切り替えた後）は書かない。NetBSD/x68kのカーネルtextはVA 0から
-         * 始まり$9CAはcpu_switchto内の命令に当たるため、書くと命令が壊れる。 */
+        /* IOCSの経過時間ワーク($9CA/$9CC/$9D6)はホストから書かない。ROMの初期化と
+         * Timer C割り込みが管理し、SUSIE.Xの直接参照もそれで正しく進む（Issue #6）。
+         * $9CAは1分周期の再設定値で、ホストが書くと周期が狂い、NetBSD等が低位RAMに
+         * 置いたコードも壊す。 */
         uint64_t now = pal_get_ticks_us();
-        mc68k_regs_t ontime_regs;
-        mc68k_get_regs(cpu, &ontime_regs);
-        if (ontime_regs.vbr == 0) {
-            uint64_t elapsed_us = x68k_bus_guest_mono_us(bus) - s_app.boot_time_us;
-            uint16_t centisec = (uint16_t)((elapsed_us / 10000ULL) & 0xFFFFu);
-            x68k_bus_write_byte(bus, 0x9CA, (uint8_t)(centisec >> 8));
-            x68k_bus_write_byte(bus, 0x9CB, (uint8_t)centisec);
-        }
 
         if (frame_timing_is_hard_overload(rendered_this_frame, now, next_frame))
             hard_overload_count++;
