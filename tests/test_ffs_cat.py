@@ -16,10 +16,10 @@ import unittest
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "netbsd"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "netbsd"))
 import ffs_cat  # noqa: E402
 
-DEFAULT_NBMAKEFS = Path.home() / "Programs/netbsd-obj-10.1-x68k/tooldir/bin/nbmakefs"
+DEFAULT_NBMAKEFS = Path.home() / "Programs/netbsd/10.1/obj/tooldir/bin/nbmakefs"
 BLOCK = 512
 FS_START_UNITS = 0x20  # X68K パーティション表の start（1KiB 単位）
 FS_BSIZE = 8192
