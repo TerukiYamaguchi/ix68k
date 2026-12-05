@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "mcp"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "mcp"))
 from ix68k_wire import (  # noqa: E402
     endpoint_from_environment,
     Request,

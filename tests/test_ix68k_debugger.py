@@ -7,8 +7,8 @@ import unittest.mock
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "debugger"))
-sys.path.insert(0, str(_ROOT / "tools" / "mcp"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "debugger"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "mcp"))
 from ix68k_debugger import (  # noqa: E402
     ADDRESS_BITS_24, ADDRESS_BITS_32, CommandPlan, DebuggerModel, DebuggerState, address_bits_from_mmu_reply,
     format_address, format_memory, memory_base_from_response, parse_address, parse_list_records, parse_ring,

@@ -26,7 +26,7 @@ import unittest
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "mcp"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "mcp"))
 from ix68k_wire import WireClient  # noqa: E402
 
 SKIP_EXIT_CODE = 77
@@ -35,11 +35,11 @@ ROM = Path(os.environ.get("IX68K_ROM", _ROOT / "rom" / "IPLROM.DAT"))
 CGROM = Path(os.environ.get("IX68K_CGROM", _ROOT / "rom" / "CGROM.DAT"))
 SRAM = _ROOT / "sram.dat"
 XDF = _ROOT / "disk" / "FLOAT3.XDF"
-ASM_BUILD = _ROOT / "tools" / "develop" / "asmtest" / "build.sh"
-ASM_SOURCE = _ROOT / "tools" / "develop" / "asmtest" / "float3_funcs_test.s"
+ASM_BUILD = _ROOT / "tools-x68k" / "asmtest" / "build.sh"
+ASM_SOURCE = _ROOT / "tools-x68k" / "asmtest" / "float3_funcs_test.s"
 ASM_TOOLCHAIN = (Path("/opt/homebrew/bin/m68k-xelf-gcc"), Path("/opt/homebrew/bin/m68k-xelf-as"),
                  Path("/opt/homebrew/opt/elf2x68k/bin/elf2x68k.py"),
-                 _ROOT / "tools" / "host" / "hu68disk" / "hu68disk")
+                 _ROOT / "tools-host" / "hu68disk" / "hu68disk")
 ASM_PROGRAM = "FLOAT3_FUNCS_TEST"  # float3_funcs_test.s を build.sh が書き込む実行ファイル名
 ASM_CHECKS = ("FSINH", "FCOSH", "FTANH", "FATANH", "FASIN", "FACOS", "FLOG10", "FLOG2", "FPIMUL")
 

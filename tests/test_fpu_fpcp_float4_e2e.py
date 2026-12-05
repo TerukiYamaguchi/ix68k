@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "mcp"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "mcp"))
 from ix68k_wire import WireClient  # noqa: E402
 
 SKIP_EXIT_CODE = 77
@@ -24,9 +24,9 @@ ROM = Path(os.environ.get("IX68K_ROM", _ROOT / "rom" / "IPLROM30.DAT"))
 CGROM = Path(os.environ.get("IX68K_CGROM", _ROOT / "rom" / "CGROM.DAT"))
 SRAM = _ROOT / "sram.dat"
 XDF = _ROOT / "disk" / "FLOAT4.XDF"
-MAKE_XDF = _ROOT / "tools" / "dev" / "make_float4_xdf.sh"
+MAKE_XDF = _ROOT / "tools-host" / "dev" / "make_float4_xdf.sh"
 PREREQUISITES = (BIN, ROM, CGROM, SRAM, MAKE_XDF, _ROOT / "disk" / "HUMAN302.XDF",
-                 _ROOT / "tools" / "host" / "hu68disk" / "hu68disk",
+                 _ROOT / "tools-host" / "hu68disk" / "hu68disk",
                  Path("/opt/homebrew/bin/m68k-xelf-gcc"), Path("/opt/homebrew/bin/m68k-xelf-as"),
                  Path("/opt/homebrew/opt/elf2x68k/bin/elf2x68k.py"))
 
