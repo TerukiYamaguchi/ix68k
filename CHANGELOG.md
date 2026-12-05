@@ -19,6 +19,8 @@ ix68k の利用者に影響する変更を記録します。リリースは `vYY
   MCP の `disk()`、ディスクウィンドウのどれからでも使えます。CloneCD（`.ccd`）へ変換する必要はありません。(#7)
 - ドキュメント: NetBSD/x68k 11.1 を公式 ISO からインストールする手順（`docs/x68k-usage/guide/netbsd_install.md`）を
   追加しました。ISO を CD-ROM に接続して sysinst でセットを入れる手順を 060turbo で確認しました。
+  AI エージェントで X を操作するときに、マウスカーソルが窓の外へ出てキー入力が捨てられないよう、ctwm を
+  `ClickToFocus` にする設定も書きました。
 - インストールした NetBSD/x68k の HDS から、MCP の `text_probe` 用のプロファイルを作るスクリプト
   `tools-host/netbsd/make_text_profile.py` を追加しました。カーネルのメッセージやシェルの出力を
   `read_text_events` で読めます。カーネルごとにアドレスが変わるため、固定のプロファイルではなく手元の

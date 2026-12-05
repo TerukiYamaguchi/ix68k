@@ -168,8 +168,9 @@ scsi_disk0 = disk/netbsd/netbsd.hds
 `login:` が表示されたら `root` でログインします。X Window System は `startx` で起動します
 （ウィンドウマネージャ ctwm と uxterm が表示されます）。
 
-> **既知の制限**: 今の ix68k では、NetBSD でマウスが使えません。X ではキーボードだけで操作します
-> （[Issue #8](https://github.com/TerukiYamaguchi/ix68k/issues/8)）。
+X ではマウスも使えます。ただし、ホストのカーソルとゲストのカーソルの位置は一致しません。F12 を押すとマウスを
+ix68k のウィンドウに捕まえ、移動量をそのままゲストへ送るので、ずれずに操作できます。もう一度 F12 を押すと解放します
+（キーは `keyboard.cfg` の `mouse_capture_hotkey` で変えられます）。
 
 ### 起動後に設定しておくとよいこと
 
@@ -195,6 +196,26 @@ NetBSD を `shutdown -h now` で止めてから ix68k を終了します（[ix68
 - NetBSD のコンソール出力は `wait_for` では読めません。下記の TEXT_PROBE を有効にして `read_text_events` で読むか、
   `screenshot` で画面を確認します。
 - FD0 の差し替えは `disk` ツールで `eject` してから `insert` します。
+- X の端末（uxterm など）の中の文字は、TEXT_PROBE では読めません（[Issue #10](https://github.com/TerukiYamaguchi/ix68k/issues/10)）。
+  `screenshot` で画面を確認します。
+- X でキー入力を送る前に、下記の「X でキー入力が届かなくなるのを防ぐ」の設定をしておきます。
+
+### X でキー入力が届かなくなるのを防ぐ
+
+ctwm は既定では、マウスカーソルのある窓にキー入力を渡します。カーソルが uxterm の外へ出ると、`paste_text` や
+`key` で送った文字はどの窓にも届かずに捨てられます。このとき `paste_text` は送信できたと返すので、画面を見るまで
+気づけません。人がホストのマウスを動かして、カーソルが ix68k のウィンドウの上を通っただけでも、ゲストのカーソルが
+動いて起きます。
+
+クリックした窓にだけキー入力を渡す設定（`ClickToFocus`）にすると、カーソルがどこにあっても、最後にクリックした
+窓に入力が届きます。root でログインして、システムの設定の先頭に `ClickToFocus` を足した `/root/.ctwmrc` を作ります。
+
+```sh
+{ echo ClickToFocus; cat /etc/X11/ctwm/system.ctwmrc; } > /root/.ctwmrc
+```
+
+次の `startx` から有効になります。X の起動中に作った場合は、デスクトップの背景をクリックして出るメニューの
+「Restart CTWM」で読み直します（`kill -HUP` では読み直されません）。別の窓に入力したいときは、その窓をクリックします。
 
 ### コンソール出力を文字で読む（TEXT_PROBE）
 
