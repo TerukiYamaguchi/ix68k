@@ -705,6 +705,26 @@ def _validate_probe_extensions(probe: dict, name: str) -> None:
         raise ValueError(f"text profile の when_eq_signature が不正です: {name}")
 
 
+def _validate_text_probes(probes: list, name: str) -> None:
+    for probe in probes:
+        required = ("action", "value", "size", "source", "name", "encoding", "signature")
+        if not isinstance(probe, dict) or any(key not in probe for key in required):
+            raise ValueError(f"text profile の probe 定義が不正です: {name}")
+        if probe.get("space", "current") not in _TEXT_PROBE_SPACES:
+            raise ValueError(f"text profile の probe space が不正です: {name}")
+        _validate_probe_extensions(probe, name)
+        location_keys = [key for key in ("pc", "file_offset", "symbol") if key in probe]
+        if (len(location_keys) != 1 or
+                ("pc" in probe and (not isinstance(probe["pc"], int) or probe["pc"] < 0)) or
+                ("file_offset" in probe and
+                 (not isinstance(probe["file_offset"], int) or probe["file_offset"] < 0x40)) or
+                ("symbol" in probe and
+                 (not isinstance(probe["symbol"], str) or not probe["symbol"])) or
+                not isinstance(probe["signature"], str) or
+                not re.fullmatch(r"(?:[0-9a-fA-F]{2}){8,}", probe["signature"])):
+            raise ValueError(f"text profile のPC/ファイルオフセットまたは入口署名が不正です: {name}")
+
+
 def _load_text_profile(name: str, binary_path: str | None) -> tuple[dict, list[dict]]:
     if not _PROFILE_NAME_RE.fullmatch(name):
         raise ValueError("profile は英小文字・数字・_・-だけで指定してください")
@@ -726,23 +746,7 @@ def _load_text_profile(name: str, binary_path: str | None) -> tuple[dict, list[d
         actual_hash = hashlib.file_digest(binary, "sha256").hexdigest()
     if actual_hash != expected_hash:
         raise ValueError(f"対象バイナリの SHA-256 が一致しません: {name}")
-    for probe in probes:
-        required = ("action", "value", "size", "source", "name", "encoding", "signature")
-        if not isinstance(probe, dict) or any(key not in probe for key in required):
-            raise ValueError(f"text profile の probe 定義が不正です: {name}")
-        if probe.get("space", "current") not in _TEXT_PROBE_SPACES:
-            raise ValueError(f"text profile の probe space が不正です: {name}")
-        _validate_probe_extensions(probe, name)
-        location_keys = [key for key in ("pc", "file_offset", "symbol") if key in probe]
-        if (len(location_keys) != 1 or
-                ("pc" in probe and (not isinstance(probe["pc"], int) or probe["pc"] < 0)) or
-                ("file_offset" in probe and
-                 (not isinstance(probe["file_offset"], int) or probe["file_offset"] < 0x40)) or
-                ("symbol" in probe and
-                 (not isinstance(probe["symbol"], str) or not probe["symbol"])) or
-                not isinstance(probe["signature"], str) or
-                not re.fullmatch(r"(?:[0-9a-fA-F]{2}){8,}", probe["signature"])):
-            raise ValueError(f"text profile のPC/ファイルオフセットまたは入口署名が不正です: {name}")
+    _validate_text_probes(probes, name)
     if any("symbol" in probe for probe in probes):
         xbase, symbols = _read_x68k_symbols(binary_path)
         for probe in probes:
@@ -853,6 +857,9 @@ def _format_text_probe_add(probe: dict) -> str:
 # 本体の入口を実行時のメモリ上の署名2か所（フック入口と本体入口）で特定し、TEXT PROBE を
 # 自動で有効にする。profile の SHA-256 照合は使わない（binary_path が要らない）。
 # 有効かどうかはエミュレータの設定 text_auto_probe（.cfg / -text-auto-probe、既定 true）。
+# あわせて、text_profiles/*.toml のうち [target] に auto = true を書いた pc 形式の profile
+# （NetBSD のカーネルなど。tools-host/netbsd/make_text_profile.py が出力する）を、メモリ上の
+# 入口署名の照合だけで有効にする（SHA-256 照合も binary_path も使わない）。
 _AUTO_DOS_PUTCHAR_ENTRY = 0x1808
 _AUTO_SIGNATURE_LEN = 8
 _AUTO_BRA_W_PREFIX = b"\x60\x00"  # CONDRV 併用時に HIOCS 本体の先頭 4 バイトへ入る BRA.W
@@ -878,8 +885,16 @@ _AUTO_PROBE_NAME = "B_PUTC_body"
 _AUTO_WAIT_TICK_INTERVAL_S = 1.0
 
 
+_AUTO_KIND_DOS = "dos"  # HIOCS.X / IOCS.X の _B_PUTC 本体（$1808 から特定）
+_AUTO_KIND_PROFILE = "profile"  # auto = true の text profile（署名照合のみ）
+_AUTO_PERF_OWNED_MESSAGE = "owned by PERF"
+
+
 def _auto_text_state_initial() -> dict[str, Any]:
-    return {"owned": False, "suppressed": False, "pc": None, "source": None, "note": ""}
+    # kind: 自動で有効にしたものの種類（owned のとき）。probes: kind=profile の定義（再照合用）。
+    # waiting: 署名が合わず待っている profile の名前。blocked: 有効化を妨げている相手（PERF）。
+    return {"owned": False, "suppressed": False, "pc": None, "source": None, "note": "",
+            "kind": None, "probes": None, "waiting": [], "blocked": ""}
 
 
 _auto_text = _auto_text_state_initial()
@@ -943,11 +958,116 @@ def _auto_text_arm(driver: dict[str, Any], body_pc: int, timeout: float) -> None
     except Exception:
         _text_probe_command("CLEAR", timeout)
         raise
-    _auto_text.update(owned=True, pc=body_pc, source=driver["source"], note="")
+    _auto_text.update(owned=True, kind=_AUTO_KIND_DOS, pc=body_pc, source=driver["source"],
+                      probes=None, note="", waiting=[], blocked="")
+
+
+# profile の解析結果のキャッシュ: パス -> ((size, mtime_ns), probes または None)
+_auto_profile_cache: dict[Path, tuple[tuple[int, int], list[dict] | None]] = {}
+
+
+def _auto_profile_parse(path: Path) -> list[dict] | None:
+    """auto = true の pc 形式の profile のプローブを返す。対象外なら None、形式不正は ValueError。"""
+    profile = tomllib.loads(path.read_text(encoding="utf-8"))
+    target = profile.get("target")
+    if not isinstance(target, dict) or target.get("auto") is not True:
+        return None
+    probes = profile.get("probe")
+    if (not isinstance(probes, list) or not probes or
+            any(not isinstance(probe, dict) for probe in probes)):
+        raise ValueError(f"text profile の形式が不正です: {path.stem}")
+    if any("pc" not in probe for probe in probes):
+        return None  # 実行時に位置を解決する profile は、バイナリが要るので自動では扱わない
+    _validate_text_probes(probes, path.stem)
+    return probes
+
+
+def _auto_profile_load(path: Path) -> list[dict] | None:
+    stat = path.stat()
+    key = (stat.st_size, stat.st_mtime_ns)
+    cached = _auto_profile_cache.get(path)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    probes = _auto_profile_parse(path)
+    _auto_profile_cache[path] = (key, probes)
+    return probes
+
+
+def _auto_profile_candidates() -> tuple[list[tuple[str, list[dict]]], list[str]]:
+    """自動で試す profile（名前順）と、読めなかった profile の理由を返す。"""
+    candidates: list[tuple[str, list[dict]]] = []
+    errors: list[str] = []
+    for path in sorted(_TEXT_PROFILE_DIR.glob("*.toml")):
+        if not _PROFILE_NAME_RE.fullmatch(path.stem):
+            continue
+        try:
+            probes = _auto_profile_load(path)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{path.stem}: {exc}")
+            continue
+        if probes is not None:
+            candidates.append((path.stem, probes))
+    return candidates, errors
+
+
+def _auto_peek_matches(address: int, expected: bytes, supervisor: bool, timeout: float) -> bool:
+    suffix = " SUPER" if supervisor else ""
+    status, actual = _send_command(f"MEM PEEK {address:X} {len(expected):X}{suffix}",
+                                   timeout=timeout)
+    return status == "OK" and actual == expected
+
+
+def _auto_profile_signatures_match(probes: list[dict], timeout: float) -> bool:
+    """全プローブの入口署名と、条件の比較値の署名が、いまのメモリと一致するか。
+    先頭から順に照合し、合わなければそこで止める（未ロードの間のコストを最小にする）。"""
+    seen_when_eq: set[int] = set()
+    for probe in probes:
+        if not _auto_peek_matches(probe["pc"], bytes.fromhex(probe["signature"]),
+                                  probe.get("space") == "supervisor", timeout):
+            return False
+        if "when_eq_signature" in probe and probe["when_eq"] not in seen_when_eq:
+            if not _auto_peek_matches(probe["when_eq"], bytes.fromhex(probe["when_eq_signature"]),
+                                      True, timeout):
+                return False
+            seen_when_eq.add(probe["when_eq"])
+    return True
+
+
+def _auto_profile_arm(name: str, probes: list[dict], timeout: float) -> None:
+    add_commands = [_format_text_probe_add(probe) for probe in probes]
+    _text_probe_command("CLEAR", timeout)
+    try:
+        for command in add_commands:
+            _text_probe_command(command, timeout)
+        _text_probe_command("ENABLE", timeout)
+    except Exception:
+        _text_probe_command("CLEAR", timeout)
+        raise
+    _auto_text.update(owned=True, kind=_AUTO_KIND_PROFILE, pc=probes[0]["pc"], source=name,
+                      probes=probes, note="", waiting=[], blocked="")
+
+
+def _auto_profile_try(timeout: float) -> None:
+    """auto = true の profile のうち、入口署名が一致したものを有効にする。"""
+    state = _auto_text
+    candidates, errors = _auto_profile_candidates()
+    state.update(note="; ".join(errors), waiting=[], blocked="")
+    for name, probes in candidates:
+        if not _auto_profile_signatures_match(probes, timeout):
+            state["waiting"].append(name)
+            continue
+        try:
+            _auto_profile_arm(name, probes, timeout)
+        except RuntimeError as exc:
+            if _AUTO_PERF_OWNED_MESSAGE not in str(exc):
+                raise
+            state["blocked"] = "PERF"  # PERF の区間登録が済むまで待つ
+        return
 
 
 def _auto_text_probe_tick(min_interval_s: float = 0.0, timeout: float = 10.0) -> None:
-    """DOS コール表を見て、採取点の有効化・張り替え・無効化を行う。失敗してもツール本来の
+    """DOS コール表（HIOCS.X / IOCS.X）と auto = true の profile（NetBSD など）を見て、採取点の
+    有効化・張り替え・無効化を行う。失敗してもツール本来の
     動作は妨げず、理由を `_auto_text["note"]`（text_probe の status に出る）へ残す。
     timeout は各コマンドの待ち時間（wait_for の待機中は残り時間に合わせて短くする）。"""
     global _auto_text_last_tick
@@ -961,19 +1081,26 @@ def _auto_text_probe_tick(min_interval_s: float = 0.0, timeout: float = 10.0) ->
             return
         enabled = "ENABLED=1" in _text_probe_command("STATUS", timeout)
         if state["owned"] and not enabled:
-            _auto_text_reset_state()  # リセットなどでプローブが失われた
+            _auto_text_reset_state()  # プローブが失われた
         if state["suppressed"] or (enabled and not state["owned"]):
             return  # 利用者が clear した、または別の（手動の）プローブが有効
+        if state["owned"] and state["kind"] == _AUTO_KIND_PROFILE:
+            if _auto_profile_signatures_match(state["probes"], timeout):
+                return
+            # リセットなどでカーネルが入れ替わり、入口が別のコードになった。外して探し直す
+            _text_probe_command("CLEAR", timeout)
+            _auto_text_reset_state()
         found = _auto_text_identify(timeout)
-        if found is None:
-            if state["owned"]:
-                _text_probe_command("CLEAR", timeout)  # ドライバが解除された。旧 PC のプローブを外す
-                _auto_text_reset_state()
+        if found is not None:
+            driver, body_pc = found
+            if state["owned"] and state["pc"] == body_pc:
+                return
+            _auto_text_arm(driver, body_pc, timeout)
             return
-        driver, body_pc = found
-        if state["owned"] and state["pc"] == body_pc:
-            return
-        _auto_text_arm(driver, body_pc, timeout)
+        if state["owned"]:
+            _text_probe_command("CLEAR", timeout)  # ドライバが解除された。旧 PC のプローブを外す
+            _auto_text_reset_state()
+        _auto_profile_try(timeout)
     except Exception as exc:  # 自動採取の失敗でツール本来の動作を妨げない。理由は status で見える
         state["note"] = f"{type(exc).__name__}: {exc}"
 
@@ -984,8 +1111,12 @@ def _auto_text_status_suffix() -> str:
         return f" AUTO={state['source']}@{state['pc']:X}"
     if state["suppressed"]:
         return " AUTO=SUPPRESSED"
+    if state["blocked"]:
+        return f" AUTO=BLOCKED({state['blocked']})"
     if state["note"]:
         return f" AUTO=ERROR({state['note']})"
+    if state["waiting"]:
+        return f" AUTO=WAITING({','.join(state['waiting'])})"
     return " AUTO=IDLE"
 
 
@@ -997,13 +1128,15 @@ def text_probe(action: str = "status", profile: str | None = None,
     if action == "status":
         if profile or binary_path:
             raise ValueError("status に profile/binary_path は指定できません")
+        _auto_text_probe_tick()
         return _text_probe_command("STATUS") + _auto_text_status_suffix()
     if action == "clear":
         if profile or binary_path:
             raise ValueError("clear に profile/binary_path は指定できません")
         result = _text_probe_command("CLEAR")
         # 利用者が明示的に外した。performance_counter などのため、次のリセットまで自動有効化しない。
-        _auto_text.update(owned=False, suppressed=True, pc=None, source=None)
+        _auto_text.update(owned=False, suppressed=True, pc=None, source=None, kind=None,
+                          probes=None, waiting=[], blocked="")
         return result
     if action != "enable" or not profile:
         raise ValueError("action は status、clear、または profile を伴う enable です")
@@ -1014,7 +1147,8 @@ def text_probe(action: str = "status", profile: str | None = None,
         _verify_text_probe_when_eq(probe)
     add_commands = [_format_text_probe_add(probe) for probe in probes]
     _text_probe_command("CLEAR")
-    _auto_text.update(owned=False, pc=None, source=None)  # 手動の有効化。自動有効化は触らない
+    # 手動の有効化。自動有効化は触らない
+    _auto_text.update(owned=False, pc=None, source=None, kind=None, probes=None)
     try:
         for command in add_commands:
             _text_probe_command(command)
@@ -1559,7 +1693,13 @@ def reset(force_fd0: bool = False) -> str:
     status, _ = _send_command("RESET FD0" if force_fd0 else "RESET")
     if status != "OK":
         raise RuntimeError(f"エラー: {status}")
-    _auto_text_reset_state()
+    try:
+        if _auto_text["owned"]:
+            # リセットではプローブは消えない。別のカーネルや Human68k で起動し直すと、
+            # 古い PC のプローブが誤って発火するので、自動で有効にしたものは外す。
+            _text_probe_command("CLEAR")
+    finally:
+        _auto_text_reset_state()
     return "OPT.1相当でリセットしました（FD0強制起動）" if force_fd0 else "リセットしました"
 
 

@@ -40,6 +40,13 @@ NetBSDカーネルのように対象ファイルがゲスト内のディスク�
    プローブを有効化し、対象プログラムを起動します。`source` と `probe` を確認して、期待する生バイトが
    取れていることを確認します。
 
+### 自動有効化（`auto`）
+
+`[target]` に `auto = true` を書き、全プローブを `pc` で指定した profile は、MCP サーバが入口署名の一致だけで自動で
+有効にします（`sha256` 照合も `binary_path` も使いません。`MCP_TOOLS.md` の「出力採取点の自動有効化」参照）。
+`symbol` / `file_offset` を使う profile は、バイナリが要るので自動の対象になりません。
+`make_text_profile.py` は `auto = true` を書きます。
+
 ### 長さ指定（`length`）と条件（`when_*`）
 
 どちらも任意で、`action = "string"` の `length` と、全アクションの `when_*` です。

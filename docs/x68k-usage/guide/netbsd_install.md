@@ -193,8 +193,9 @@ NetBSD を `shutdown -h now` で止めてから ix68k を終了します（[ix68
 - sysinst のメニューの決定は、`paste_text` の `"\n"` では効きません。`key` ツールで `RETURN` を送ります。
   項目は `key` ツールで記号の英字（`B` など）を送って選べます。
 - NetBSD は IOCS を使わないので、`paste_text` は `wait="none"` で送ります。
-- NetBSD のコンソール出力は `wait_for` では読めません。下記の TEXT_PROBE を有効にして `read_text_events` で読むか、
-  `screenshot` で画面を確認します。
+- NetBSD のコンソール出力は、下記の TEXT_PROBE の profile を作っておけば、MCP サーバが自動で有効にして
+  `wait_for("login:")` や `read_text_events` で読めます。profile がない間は読めないので、`screenshot` で
+  画面を確認します。
 - FD0 の差し替えは `disk` ツールで `eject` してから `insert` します。
 - X の端末（uxterm など）の中の文字も、下記の TEXT_PROBE で `read_text_events(source="pty.netbsd")` として読めます。
 - X でキー入力を送る前に、下記の「X でキー入力が届かなくなるのを防ぐ」の設定をしておきます。
@@ -227,10 +228,19 @@ python3 tools-host/netbsd/make_text_profile.py disk/netbsd/netbsd.hds
 ```
 
 HDS 内のカーネルを `disk/netbsd/netbsd.kernel` に取り出し、`tools-host/mcp/text_profiles/netbsd-local.toml` を
-作ります。最後に、次の手順で使う `breakpoint` と `text_probe` の呼び方を表示します（アドレスはカーネルごとに違う）。
+作ります。この profile には `auto = true` が書かれ、MCP サーバがカーネルのロードを入口署名で見つけて、
+**自動で有効にします**（`paste_text`・`run_command` の送信前、`wait_for` の待機中、`text_probe(action="status")`
+のたび）。起動したら `wait_for("login:")` を呼ぶだけで、`login:` が取れます。`text_probe(action="status")` の
+`AUTO=` が `WAITING(netbsd-local)` なら、カーネルが載るのを待っています（`netbsd-local@8B42` のようになれば有効）。
+カーネルが載る前の最初のメッセージは採れません。MCP の `reset` で起動し直すと外れ、次の起動で張り直します。
+`text_probe(action="clear")` で外した場合は、次の `reset` まで自動では有効にしません。
 
-有効にするのは、CPU がカーネルの出力関数で止まっている間にします。カーネルが読み込まれる前（ブートローダの間）や、
-ユーザープロセスの実行中に有効にすると、`入口署名が一致しません` で失敗することがあります。
+自動で有効にならないとき（`text_auto_probe = false` にした、起動の最初のメッセージから採りたいなど）は、
+次の手動の手順を使います。スクリプトは、その手順で使う `breakpoint` と `text_probe` の呼び方も表示します
+（アドレスはカーネルごとに違う）。
+
+手動で有効にするのは、CPU がカーネルの出力関数で止まっている間にします。カーネルが読み込まれる前
+（ブートローダの間）に有効にすると、`入口署名が一致しません` で失敗します。
 
 1. ix68k で NetBSD を起動したらすぐ、出力関数（`iteputchar`）にブレークポイントを置いて、止まるまで待ちます。
    カーネルが最初のメッセージを出したところで止まります。

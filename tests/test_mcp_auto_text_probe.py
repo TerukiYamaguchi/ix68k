@@ -5,6 +5,7 @@
 
 import importlib.util
 import sys
+import tempfile
 import types
 import unittest
 from importlib.machinery import SourceFileLoader
@@ -56,6 +57,45 @@ HIOCS_BODY_BRA = bytes.fromhex("6000ff5466260cb8")
 IOCSX_HOOK = bytes.fromhex("207a05280c100001")
 IOCSX_BODY = bytes.fromhex("41ed09901010662e")
 
+# NetBSD（auto = true の pc 形式 profile）。make_text_profile.py が出力する形に合わせる。
+NETBSD_PROFILE = """\
+[target]
+sha256 = "{sha}"
+auto = true
+
+[[probe]]
+pc = 0x8b42
+action = "char"
+value = "s+4"
+size = 1
+source = "console.netbsd"
+name = "iteputchar"
+encoding = "raw"
+space = "supervisor"
+signature = "2f0e2c4f48e7303c"
+
+[[probe]]
+pc = 0x1b5834
+action = "string"
+value = "s+0"
+size = 256
+source = "pty.netbsd"
+name = "ttwrite_b_to_q"
+encoding = "raw"
+space = "supervisor"
+signature = "22029280d36d017c"
+length = "s+4-d0"
+when_ptr = "s+8"
+when_off = 0x104
+when_eq = 0x1b8b2a
+when_eq_signature = "2f0e2c4f2f0a2f02"
+""".format(sha="0" * 64)
+NETBSD_MEMORY = {
+    0x8B42: bytes.fromhex("2f0e2c4f48e7303c"),
+    0x1B5834: bytes.fromhex("22029280d36d017c"),
+    0x1B8B2A: bytes.fromhex("2f0e2c4f2f0a2f02"),
+}
+
 
 class FakeEmulator:
     """MEM PEEK・CONFIG GET・TEXT PROBE だけを返す。"""
@@ -77,8 +117,8 @@ class FakeEmulator:
         self.memory[body_address] = body
 
     def reset(self):
-        """エミュレータのリセット: プローブは無効に戻り、ドライバは未常駐に戻る。"""
-        self.enabled = False
+        """エミュレータのリセット: プローブ定義と有効状態は残る（実機の app_reset_machine は
+        TEXT PROBE に触れない）。ドライバは未常駐に戻る。"""
         self.memory = {}
         self.set_vector(ORIGINAL_HANDLER)
 
@@ -120,6 +160,14 @@ class AutoTextProbeTest(unittest.TestCase):
         patcher = patch.object(_server, "_send_command", self.emulator.send)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # 開発機の本物の profile（netbsd-local.toml など）に左右されないよう、空の一時 dir を使う
+        profile_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(profile_dir.cleanup)
+        self.profile_dir = Path(profile_dir.name)
+        dir_patcher = patch.object(_server, "_TEXT_PROFILE_DIR", self.profile_dir)
+        dir_patcher.start()
+        self.addCleanup(dir_patcher.stop)
+        _server._auto_profile_cache.clear()
 
     def tick(self):
         _server._auto_text_probe_tick()
@@ -264,6 +312,234 @@ class AutoTextProbeTest(unittest.TestCase):
         self.emulator.install(0x62142, HIOCS_HOOK, 0x5F096, HIOCS_BODY)
         _server._auto_text_probe_tick(60.0)
         self.assertEqual(self.emulator.commands, [])
+
+
+class AutoProfileTest(AutoTextProbeTest.__bases__[0]):
+    """auto = true の pc 形式 profile（NetBSD のカーネルなど）の自動有効化。"""
+
+    NETBSD_ADDS = [
+        "0x8B42 CHAR S+4 1 console.netbsd iteputchar raw SUPER",
+        "0x1B5834 STRING S+0 256 pty.netbsd ttwrite_b_to_q raw SUPER LEN=S+4-D0 IF=[S+8+104]==1B8B2A",
+    ]
+
+    def setUp(self):
+        _server._auto_text_reset_state()
+        self.emulator = FakeEmulator()
+        for patcher in (
+            patch.object(_server, "_send_command", self.emulator.send),
+            patch.object(_server, "_auto_text_last_tick", 0.0),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        profile_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(profile_dir.cleanup)
+        self.profile_dir = Path(profile_dir.name)
+        dir_patcher = patch.object(_server, "_TEXT_PROFILE_DIR", self.profile_dir)
+        dir_patcher.start()
+        self.addCleanup(dir_patcher.stop)
+        _server._auto_profile_cache.clear()
+        self.write_profile("netbsd-test", NETBSD_PROFILE)
+
+    def write_profile(self, name, text):
+        (self.profile_dir / f"{name}.toml").write_text(text, encoding="utf-8")
+
+    def load_kernel(self):
+        self.emulator.memory.update(NETBSD_MEMORY)
+
+    def tick(self):
+        _server._auto_text_probe_tick()
+
+    def status(self):
+        return _server.text_probe(action="status")
+
+    def assertArmed(self):
+        self.assertTrue(self.emulator.enabled)
+        self.assertEqual(self.emulator.probe_defs, self.NETBSD_ADDS)
+        self.assertTrue(_server._auto_text["owned"])
+        self.assertEqual(_server._auto_text["kind"], "profile")
+
+    def test_armed_when_all_signatures_match(self):
+        self.load_kernel()
+        self.tick()
+        self.assertArmed()
+        self.assertTrue(self.status().endswith("AUTO=netbsd-test@8B42"))
+
+    def test_waiting_before_the_kernel_is_loaded(self):
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE ADD"), [])
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE CLEAR"), [])
+        self.assertTrue(self.status().endswith("AUTO=WAITING(netbsd-test)"))
+
+    def test_armed_on_a_later_tick_once_the_kernel_is_loaded(self):
+        self.tick()
+        self.load_kernel()
+        self.tick()
+        self.assertArmed()
+
+    def test_one_mismatching_entry_signature_arms_nothing(self):
+        self.load_kernel()
+        self.emulator.memory[0x1B5834] = bytes(8)
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE ADD"), [])
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE CLEAR"), [])
+
+    def test_mismatching_when_eq_signature_arms_nothing(self):
+        self.load_kernel()
+        self.emulator.memory[0x1B8B2A] = bytes(8)
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE ADD"), [])
+
+    def test_status_triggers_the_tick(self):
+        self.load_kernel()
+        self.assertIn("ENABLED=1", self.status())
+        self.assertArmed()
+
+    def test_second_tick_does_not_rearm_nor_clear_it_as_a_missing_dos_driver(self):
+        self.load_kernel()
+        self.tick()
+        self.emulator.commands.clear()
+        self.tick()  # $1808 は元のハンドラのまま（HIOCS なし）。NetBSD のプローブを外してはいけない
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE ADD"), [])
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE CLEAR"), [])
+        self.assertArmed()
+
+    def test_signature_gone_after_reboot_clears_the_probe(self):
+        self.load_kernel()
+        self.tick()
+        self.emulator.reset()  # ツール外のリセットでプローブは残る。別の OS が RAM を上書きする
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertFalse(_server._auto_text["owned"])
+        self.assertTrue(self.status().endswith("AUTO=WAITING(netbsd-test)"))
+
+    def test_rearmed_after_reboot_into_the_kernel_again(self):
+        self.load_kernel()
+        self.tick()
+        self.emulator.reset()
+        self.tick()
+        self.load_kernel()
+        self.tick()
+        self.assertArmed()
+
+    def test_reset_tool_clears_the_probe_it_armed(self):
+        self.load_kernel()
+        self.tick()
+        _server.reset()
+        self.assertFalse(self.emulator.enabled)
+        self.assertEqual(self.emulator.probe_defs, [])
+        self.assertFalse(_server._auto_text["owned"])
+
+    def test_reset_tool_does_not_clear_a_manual_probe(self):
+        self.emulator.probe_defs = ["0x1000 CHAR D1 1 other manual shift-jis"]
+        self.emulator.enabled = True
+        _server.reset()
+        self.assertTrue(self.emulator.enabled)
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE CLEAR"), [])
+
+    def test_hiocs_probe_is_cleared_by_the_reset_tool_too(self):
+        self.emulator.install(0x62142, HIOCS_HOOK, 0x5F096, HIOCS_BODY)
+        self.tick()
+        self.assertTrue(self.emulator.enabled)
+        _server.reset()
+        self.assertFalse(self.emulator.enabled)
+
+    def test_manual_probe_is_not_touched(self):
+        self.load_kernel()
+        self.emulator.probe_defs = ["0x1000 CHAR D1 1 other manual shift-jis"]
+        self.emulator.enabled = True
+        self.tick()
+        self.assertEqual(self.emulator.probe_defs, ["0x1000 CHAR D1 1 other manual shift-jis"])
+        self.assertFalse(_server._auto_text["owned"])
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE CLEAR"), [])
+
+    def test_user_clear_suppresses_the_profile_until_reset(self):
+        self.load_kernel()
+        self.tick()
+        _server.text_probe(action="clear")
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertTrue(self.status().endswith("AUTO=SUPPRESSED"))
+        _server.reset()
+        self.load_kernel()
+        self.tick()
+        self.assertArmed()
+
+    def test_perf_conflict_is_rolled_back_and_retried(self):
+        self.load_kernel()
+        original_send = self.emulator.send
+        perf_owns_entry_probe = [True]
+
+        def send(command, timeout=10.0, body=b""):
+            if command == "TEXT PROBE ENABLE" and perf_owns_entry_probe[0]:
+                return "ERR NOTREADY entry probe is owned by PERF", b""
+            return original_send(command, timeout, body)
+
+        with patch.object(_server, "_send_command", send):
+            self.tick()
+            self.assertFalse(self.emulator.enabled)
+            self.assertEqual(self.emulator.probe_defs, [])
+            self.assertFalse(_server._auto_text["owned"])
+            self.assertTrue(_server.text_probe(action="status").endswith("AUTO=BLOCKED(PERF)"))
+            perf_owns_entry_probe[0] = False
+            self.tick()
+        self.assertArmed()
+
+    def test_option_off_does_nothing(self):
+        self.load_kernel()
+        self.emulator.auto_option = "OK TEXT_AUTO_PROBE=0"
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertEqual(self.emulator.commands_starting("TEXT PROBE"), [])
+
+    def test_profile_without_auto_true_is_not_tried(self):
+        self.write_profile("netbsd-test", NETBSD_PROFILE.replace("auto = true\n", ""))
+        self.load_kernel()
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertTrue(self.status().endswith("AUTO=IDLE"))
+
+    def test_profile_with_auto_false_is_not_tried(self):
+        self.write_profile("netbsd-test", NETBSD_PROFILE.replace("auto = true", "auto = false"))
+        self.load_kernel()
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+
+    def test_non_pc_profile_is_not_tried(self):
+        text = NETBSD_PROFILE.replace("pc = 0x8b42", "file_offset = 0x100")
+        self.write_profile("netbsd-test", text)
+        self.load_kernel()
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertTrue(self.status().endswith("AUTO=IDLE"))
+
+    def test_invalid_profile_is_reported_as_an_error(self):
+        self.write_profile("netbsd-test", NETBSD_PROFILE.replace('signature = "2f0e2c4f48e7303c"',
+                                                                 'signature = "zz"'))
+        self.load_kernel()
+        self.tick()
+        self.assertFalse(self.emulator.enabled)
+        self.assertIn("AUTO=ERROR(netbsd-test:", self.status())
+
+    def test_profile_is_parsed_once_until_the_file_changes(self):
+        # カーネルが載るまで（署名が合わない間）毎回 profile を見に行くが、解析は 1 回だけ
+        with patch.object(_server, "_auto_profile_parse",
+                          wraps=_server._auto_profile_parse) as parse:
+            self.tick()
+            self.tick()
+            self.assertEqual(parse.call_count, 1)
+            self.write_profile("netbsd-test", NETBSD_PROFILE + "\n# changed\n")
+            self.tick()
+            self.assertEqual(parse.call_count, 2)
+
+    def test_dos_driver_takes_priority_over_a_profile(self):
+        self.load_kernel()
+        self.emulator.install(0x62142, HIOCS_HOOK, 0x5F096, HIOCS_BODY)
+        self.tick()
+        self.assertEqual(_server._auto_text["kind"], "dos")
+        self.assertEqual(len(self.emulator.probe_defs), 1)
 
 
 if __name__ == "__main__":

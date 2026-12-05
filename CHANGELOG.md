@@ -25,6 +25,13 @@ ix68k の利用者に影響する変更を記録します。リリースは `vYY
   `tools-host/netbsd/make_text_profile.py` を追加しました。カーネルのメッセージやシェルの出力を
   `read_text_events` で読めます。カーネルごとにアドレスが変わるため、固定のプロファイルではなく手元の
   カーネルから作ります。11.1 で確認しました。
+- NetBSD/x68k のカーネルの出力を、MCP サーバが自動で `text_probe` に有効にするようにしました。
+  `make_text_profile.py` が作る profile に `auto = true` を書き、カーネルが載ったことを入口署名で見つけて
+  有効にします。手動の手順（breakpoint で止めて `text_probe(action="enable")`）は要りません。
+  `wait_for("login:")` などがそのまま使えます（カーネルが載る前の最初のメッセージは採れません）。
+  あわせて、MCP の `reset` で自動で有効にしたプローブを外すようにし（リセットではプローブは消えません）、
+  `text_probe(action="status")` でも自動有効化を確認するようにしました。`AUTO=` に `WAITING(<profile>)`・
+  `BLOCKED(PERF)` を足しました。(#11)
 - NetBSD/x68k の X の端末（uxterm など）の出力も、`text_probe` で `read_text_events(source="pty.netbsd")` として
   読めるようにしました。`TEXT PROBE ADD` に、NUL でなく長さを式で指定する `LEN=` と、条件で絞る `IF=` を足し、
   `make_text_profile.py` が pty の出力（`ttwrite` の `b_to_q` の直後と `ttyoutput` の入口）の採取点も作ります。

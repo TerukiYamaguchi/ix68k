@@ -126,6 +126,7 @@ class BuildProfileTest(unittest.TestCase):
         kernel = _make_elf(VALID_SYMBOLS)
         profile = tomllib.loads(mtp.build_profile(kernel, "test"))
         self.assertEqual(profile["target"]["sha256"], hashlib.sha256(kernel).hexdigest())
+        self.assertIs(profile["target"]["auto"], True)  # MCP サーバの自動有効化の対象にする
         probes = {p["name"]: p for p in profile["probe"]}
         self.assertEqual(probes["iteputchar"]["pc"], TEXT_ADDR + ITEPUTCHAR_OFF)
         self.assertEqual(probes["iteputchar"]["signature"], "2f0e2c4f48e7303c")

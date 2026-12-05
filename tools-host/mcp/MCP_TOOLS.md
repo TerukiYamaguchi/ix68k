@@ -624,6 +624,27 @@ HIOCS.X または IOCS.X（SHARP 純正、排他）が常駐すると、DOS 出�
 - 本体プローブは、TRAP #15 経由の呼び出し（IOCS の直接呼び）も拾うので、`read_text_events()` で TRAP #15 の `B_PUTC` と併せて読むと、CR/LF など一部の文字が重複します。`source`（`hiocs` / `iocsx`）か `probe` で絞って読みます。
 - IOCS.X の高速経路は、標準出力がコンソールのときだけ使われる（リダイレクト中は元のハンドラへ進む）ので、リダイレクトされた出力は採れません。
 
+#### 出力採取点の自動有効化（NetBSD など、`auto = true` の profile）
+
+`text_profiles/*.toml` のうち、`[target]` に `auto = true` を書いた pc 形式（`pc` だけで位置を指定）の profile も、
+上と同じタイミングで自動で有効にします。`tools-host/netbsd/make_text_profile.py` が NetBSD/x68k のカーネル用に
+出力する profile がこれで、`wait_for("login:")` や `read_text_events(source="console.netbsd")` が手動の設定なしで使えます。
+
+- 有効にする条件: profile の全プローブの入口署名（と `when_eq_signature`）が、いまのメモリと一致したとき。署名は
+  `space = "supervisor"` のプローブなら SUPER で読むので、ユーザープロセスの実行中でも照合できます。SHA-256 照合と
+  `binary_path` は使いません。カーネルがまだ載っていなければ署名が合わず、次の確認でやり直します。
+- 有効にしたあとも、確認のたびに署名を照合し直します。リセットでプローブは消えないので、別のカーネルや Human68k で
+  起動し直して署名が合わなくなったら、自動で外します。MCP の `reset` は、自動で有効にしたプローブを外します。
+- 優先順位: HIOCS.X / IOCS.X が見つかればそちらを先に有効にします。手動で有効にしたプローブには触りません。
+- `text_probe(action="status")` の `AUTO=`: `<profile>@<先頭プローブの PC>`（有効）、`WAITING(<profile>)`（署名が
+  合わず待っている）、`BLOCKED(PERF)`（`performance_counter()` の区間登録が済むまで有効にできない）。
+  profile の形式が不正なときは `ERROR(...)`。
+- 無効にするには `text_auto_probe = false`（HIOCS.X / IOCS.X の自動有効化と共通）。`text_probe(action="clear")` で
+  外した場合は、次の MCP の `reset` まで自動で有効にしません（ゲスト内の `reboot` では解除されません）。
+- 有効にするのは、カーネルが載ってから最初の確認のタイミングです。それ以前のカーネルの最初のメッセージは採れません。
+  `login:` までに数分かかる構成なら、`wait_for` の待機中に有効になるので `login:` は採れます。
+- 常時有効にすると、手動で有効にした場合と同じ負荷がかかります（負荷は未測定）。
+
 #### `hiocs` プロファイル（HIOCS.X 組み込み時のコマンド出力。手動で有効にする場合）
 
 HIOCS.X（version 1.10+16）を組み込んだ構成では、コマンド出力が `read_stdout_text()` で取れません。`hiocs` プロファイルは、HIOCS.X 内の `_B_PUTC` 本体の入口で D1 の下位 1 バイトを採取します。DOS コール経由の高速経路（`BSR` で本体を直接呼ぶ）も、IOCS ベクタ `$0480` 経由の `JSR (A0)` も、必ずここを通る。
