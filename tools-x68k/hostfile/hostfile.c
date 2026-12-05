@@ -196,6 +196,21 @@ static void usage(void) {
     printf("        HOSTFILE PUT <入力ファイル名>\r\n");
 }
 
+/* MMIO 裏口（$EA0100-）は I/O 領域にあり、ユーザーモードから触るとバスエラーになる
+ * （実機と同じスーパーバイザー保護）。転送の間だけスーパーバイザーモードに入る。 */
+static int run_in_super(int (*cmd)(const char *), const char *arg) {
+    int ssp = _dos_super(0);
+    int rc;
+
+    if (ssp < 0) {
+        printf("HOSTFILE: スーパーバイザーモードに入れません（エラー %d）\r\n", ssp);
+        return 1;
+    }
+    rc = cmd(arg);
+    _dos_super(ssp);
+    return rc;
+}
+
 int main(int argc, char **argv) {
     if (argc == 2 && (strcmp(argv[1], "-V") == 0 || strcmp(argv[1], "-v") == 0)) {
         printf("HOSTFILE.X Ver.%s\r\n", HOSTFILE_VERSION);
@@ -206,9 +221,9 @@ int main(int argc, char **argv) {
         return 1;
     }
     if (strcmp(argv[1], "GET") == 0 || strcmp(argv[1], "get") == 0)
-        return cmd_get(argv[2]);
+        return run_in_super(cmd_get, argv[2]);
     if (strcmp(argv[1], "PUT") == 0 || strcmp(argv[1], "put") == 0)
-        return cmd_put(argv[2]);
+        return run_in_super(cmd_put, argv[2]);
     usage();
     return 1;
 }
