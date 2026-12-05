@@ -8,7 +8,8 @@ X68000 上で動くソフトウェアの**操作リファレンス**をまとめ
 ビルド・起動・MCP操作・資料の使い方の入口は [ix68k マニュアル](manual.md) にあります。
 X68000を初めて使う場合は、まず [guide/](guide/README.md) を読みます。アプリ開発は
 [development/](development/README.md)、MCP対応のAIエージェントによる操作は
-[mcp/](mcp/README.md) を参照します。
+[mcp/](mcp/README.md) を参照します。NetBSD/x68k のインストールは
+[guide/netbsd_install.md](guide/netbsd_install.md) にあります。
 
 ## エージェント向け参照ルール
 

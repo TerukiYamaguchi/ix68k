@@ -11,6 +11,7 @@ X68000 や Human68k が初めての人が、ix68kを画面とキーボードで�
 4. 作業ディレクトリを共有するなら [HOSTDRV ユーザーズマニュアル](hostdrv.md)
 5. ソフトをハードディスクイメージへ導入するなら [共通の前提](software_install.md)
 6. ジョイパッドを使うなら [ジョイパッドを使う](joypad.md)
-7. 困ったときは [トラブルシュート](troubleshooting.md)
+7. NetBSD/x68k を使うなら [NetBSD/x68k をインストールする](netbsd_install.md)
+8. 困ったときは [トラブルシュート](troubleshooting.md)
 
 MCP対応のAIエージェントによる操作は [mcp/](../mcp/README.md) を参照します。

@@ -17,6 +17,12 @@ ix68k の利用者に影響する変更を記録します。リリースは `vYY
     使う場合は `disk_window_hotkey`・`software_keyboard_hotkey` で設定してください。
 - SCSI の CD-ROM に ISO イメージ（`.iso`）をそのまま接続できるようにしました。設定ファイルの `scsi_diskN`、
   MCP の `disk()`、ディスクウィンドウのどれからでも使えます。CloneCD（`.ccd`）へ変換する必要はありません。(#7)
+- ドキュメント: NetBSD/x68k 11.1 を公式 ISO からインストールする手順（`docs/x68k-usage/guide/netbsd_install.md`）を
+  追加しました。ISO を CD-ROM に接続して sysinst でセットを入れる手順を 060turbo で確認しました。
+- インストールした NetBSD/x68k の HDS から、MCP の `text_probe` 用のプロファイルを作るスクリプト
+  `tools-host/netbsd/make_text_profile.py` を追加しました。カーネルのメッセージやシェルの出力を
+  `read_text_events` で読めます。カーネルごとにアドレスが変わるため、固定のプロファイルではなく手元の
+  カーネルから作ります。11.1 で確認しました。
 - hu68disk 1.1: テスト用のディスクイメージを、日時・属性・名前を決まった値にして作れるようにしました。(#4)
   - `copy`・`mkdir` の `--time "YYYY-MM-DD HH:MM:SS"` で日時を指定できます。`TZ` に依らないため、同じ手順で作ったイメージはバイト単位で同じになります。
   - `list -l` で各項目の日時（生の値と読める形）・属性・最初のクラスタ・長さを、`list --json` で同じ内容を JSON で出せます。

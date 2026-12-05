@@ -105,6 +105,9 @@ docs/x68k_software/*_ocr*.txt
 rom/
 disk/
 
+# 手元の NetBSD カーネルから tools-host/netbsd/make_text_profile.py で作る text_probe プロファイル
+tools-host/mcp/text_profiles/netbsd-local.toml
+
 # Downloaded software archives for HDS install/re-verification (local cache, re-fetchable)
 arc/
 

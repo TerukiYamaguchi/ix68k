@@ -120,6 +120,32 @@ SHA-256 照合つきに有効化できます。入口は Live Image 版と同じ
 - プロファイル名はドットを含められない（`_PROFILE_NAME_RE` が `[a-z0-9][a-z0-9_-]*`）。
 - ix68k でのプローブ動作（`TEXT EVENTS` で dmesg が取れること）は未確認です。
 
+### 手元の NetBSD/x68k カーネルから作る（`netbsd-local`、11.1 以降）
+
+カーネルのアドレス・入口署名・SHA-256 は版やビルドごとに変わるため、固定のプロファイルは特定のカーネル
+1 つにしか使えません（10.1 と 11.1 でも `iteputchar` が `$8B04` → `$8B42`、`itecnputc` が `$AECC` → `$AE3E` に
+変わった）。インストールした HDS から `make_text_profile.py` で作ります。
+
+```
+python3 tools-host/netbsd/make_text_profile.py <NetBSD の .hds>
+text_probe(action="enable", profile="netbsd-local", binary_path=<スクリプトが表示するカーネルのパス>)
+```
+
+- HDS 内の `/netbsd`（未 strip の ELF）を取り出して HDS と同じディレクトリの `netbsd.kernel` に保存し、
+  ELF のシンボル表から `iteputchar`・`itecnputc` のアドレス、`.text` から先頭 8 バイトの入口署名を求めて
+  `netbsd-local.toml`（`.gitignore` 済み）を書く。`--kernel-out`・`--profile` で保存先と名前を変えられます。
+- 引数の位置（`iteputchar` の `int c` = `A7+4`、`itecnputc` の `int c` = `A7+12`）は固定。10.1 と 11.1 で同じことを
+  確認済み。将来の版で関数名が変わると、スクリプトは `シンボルが見つかりません` で止まる。
+- a.out のカーネル（10.1 の Live Image 版）と strip 済みのカーネルには対応しない。
+- 11.1（`disk/netbsd-11.1/` の HDS）で、生成結果が手で求めた値と一致し、10.1 のソースビルド版のカーネルでは
+  `netbsd-x68k-10-1-src.toml` と同じ値になることを確認しました。ix68k（060turbo）で `$8B42` にブレークポイントを置き、
+  入口の `A7+4` に文字があること、関数内で `MOVEA.L 8(A6),A2` として読むことも確認しました。
+- `enable` は入口署名をメモリ上で照合するので、カーネルが読み込まれる前（IPL・ブートローダの間）は
+  `入口署名が一致しません` で失敗します。カーネル実行中に有効にします（`iteputchar` のアドレスにブレークポイントを
+  置いて止めてからが確実）。
+- `itecnputc` は内部で `iteputchar` を呼ぶため、カーネルのメッセージは両方のストリームに同じ内容で入ります。
+  rc・`login:`・シェルの出力（`uname -a` の結果とプロンプト）は `iteputchar` だけに入ることを確認しました。
+
 ### HIOCS.X 1.10+16（Human68k のコンソール出力）
 
 通常は、このプロファイルを手動で有効にする必要はありません。MCP サーバが、DOS コール表の `_PUTCHAR`（`$1808`）から
