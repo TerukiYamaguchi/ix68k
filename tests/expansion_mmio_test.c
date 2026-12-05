@@ -10,10 +10,14 @@
 #include "bus/x68k_bus.h"
 #include <assert.h>
 #include <stdio.h>
+#include <string.h>
 
 #define HOSTDRV_MAGIC_ADDR   0xEA0200u
 #define HOSTFILE_MAGIC_ADDR 0xEA0100u
 #define DEV_RTC_TEST_ADDR   0xEAFFEBu
+#define HOSTDRV_DRIVE_ADDR  0xEA020Au
+#define DRIVE_G             6u  /* A:=0 */
+#define DRIVE_OUT_OF_RANGE  26u /* Z:=25 の次 */
 
 int main(void) {
     x68k_bus_t *b = x68k_bus_create();
@@ -43,6 +47,17 @@ int main(void) {
     assert(x68k_bus_read8(b, 0xEA0000u) == 0x00u);
     assert(x68k_bus_read8(b, 0xEA8000u) == 0x00u);
     printf("expansion_mmio_test: E (未実装領域は0x00) OK\n");
+
+    /* --- F: HOSTDRV.SYS が DRIVE へ書いたドライブ番号を保持し、範囲外は無視、リセットで消す --- */
+    assert(x68k_bus_hostdrv_drive(b) == -1);
+    x68k_bus_write8(b, HOSTDRV_DRIVE_ADDR, DRIVE_G);
+    assert(x68k_bus_hostdrv_drive(b) == (int)DRIVE_G);
+    x68k_bus_write8(b, HOSTDRV_DRIVE_ADDR, DRIVE_OUT_OF_RANGE);
+    assert(x68k_bus_hostdrv_drive(b) == (int)DRIVE_G);
+    x68k_bus_reset_peripheral(b);
+    assert(x68k_bus_hostdrv_drive(b) == -1);
+    assert(strcmp(x68k_bus_hostdrv_dir(b), ".") == 0);
+    printf("expansion_mmio_test: F (HOSTDRVのドライブ通知) OK\n");
 
     x68k_bus_destroy(b);
     printf("expansion_mmio_test: ALL OK\n");

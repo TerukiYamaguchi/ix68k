@@ -17,6 +17,8 @@
 
 void hostdrv_remote_configure(const char *host_dir);
 int hostdrv_remote_is_configured(void);
+/* 公開中のホストディレクトリ（hostdrv_dir）。未設定なら空文字列。 */
+const char *hostdrv_remote_host_dir(void);
 
 /* RESET命令・MCPソフトリセット時に呼ぶ。開いているホストfd・$47/$48の検索
  * セッションを破棄する（中断された操作をリークさせないため）。 */
@@ -30,16 +32,21 @@ void hostdrv_remote_reset(void);
  *   +0x03.b STATUS  (RO) 直前コマンドの結果 (0=成功)
  *   +0x04.l REG_A5  (WO) 割り込みルーチンが書くリクエストヘッダアドレス
  *   +0x08.w REG_D0  (RO) 割り込みルーチンが d0 に返すエラーワード
+ *   +0x0A.b DRIVE   (WO) 初期化に成功した HOSTDRV.SYS が、Human68k に割り当てられた
+ *                        ドライブ番号（A:=0〜Z:=25）を書く。範囲外の値は無視する。
+ *                        ホスト（MCP の HOSTDRV STATUS）がドライブ名を知るために使う。
  */
 #define HOSTDRV_RD_BASE     0xEA0200u
 #define HOSTDRV_RD_WINDOW   0x10u
 #define HOSTDRV_RD_END      (HOSTDRV_RD_BASE + HOSTDRV_RD_WINDOW)
 #define HOSTDRV_RD_CMD_EXEC 0x02u
+#define HOSTDRV_RD_DRIVE_MAX 25u /* Z: */
 
 typedef struct {
     uint32_t reg_a5;
     uint16_t reg_d0;
     uint8_t status;
+    uint8_t drive; /* 組み込まれたドライブ番号 + 1（A:=1）。0 は未通知。リセットで 0 に戻す */
 } hostdrv_remote_t;
 
 /* ゲストメモリアクセサ。リクエストヘッダはスーパーバイザスタック上だが、$4c _READ /

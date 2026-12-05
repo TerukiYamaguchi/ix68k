@@ -1980,6 +1980,26 @@ def hostfile(action: str, macos_path: str = "") -> str:
 
 
 @mcp.tool()
+def hostdrv() -> str:
+    """HOSTDRV（ホストのディレクトリを公開するリモートドライブ）の状態を返す。
+    ゲストの HOSTDRV.SYS が組み込まれたドライブ名（例: "G:"）と、公開中のホスト側
+    ディレクトリ（設定 hostdrv_dir）を返す。DRIVE コマンドの「その他のタイプ」から
+    推測せずに、HOSTDRV のドライブを確定するのに使う。
+    ドライブ名は HOSTDRV.SYS が組み込み時に通知したもので、リセットで消え、次に
+    組み込まれたときに再び通知される。通知しない古い HOSTDRV.SYS では "未通知" になる。
+    """
+    status, _ = _send_command("HOSTDRV STATUS")
+    if not status.startswith("OK "):
+        raise RuntimeError(f"エラー: {status}")
+    parts = status[3:].split(" ", 1)
+    drive = parts[0]
+    host_dir = parts[1] if len(parts) > 1 else ""
+    drive_text = "未通知（HOSTDRV.SYS が組み込まれていないか、通知に未対応の版）" if drive == "NONE" else drive
+    dir_text = host_dir if host_dir else "未設定（hostdrv_dir が空）"
+    return f"drive={drive_text}, host_dir={dir_text}"
+
+
+@mcp.tool()
 def trace_iocs(enable: bool = True) -> str:
     """IOCS/TRAP 呼び出しの全トレースをエミュレータの stderr ログへ出力する。
     enable=True で TRACE_ON、False で TRACE_OFF。デバッグ調査用。"""

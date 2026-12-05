@@ -1859,6 +1859,15 @@ void x68k_bus_hostdrv_configure(x68k_bus_t *bus, const char *host_dir) {
     hostdrv_remote_configure(host_dir);
 }
 
+int x68k_bus_hostdrv_drive(const x68k_bus_t *bus) {
+    return (int)bus->hostdrv_rd.drive - 1;
+}
+
+const char *x68k_bus_hostdrv_dir(const x68k_bus_t *bus) {
+    (void)bus; /* ホストディレクトリは hostdrv_remote.c が持つ */
+    return hostdrv_remote_host_dir();
+}
+
 long x68k_bus_hostfile_put(x68k_bus_t *bus, const char *path) {
     return hostfile_put(&bus->hostfile, path);
 }
@@ -2672,8 +2681,10 @@ static void bus_reset_peripheral(void *ctx) {
     /* HOSTFILE: 開いているFILE*・未回収の一時ファイルを片付ける
      * （中断されたGET/PUT転送があってもリークしないようにする）。 */
     hostfile_reset_transfer_state(&b->hostfile);
-    /* HOSTDRV remote: 開いているホストfd・検索セッションを片付ける */
+    /* HOSTDRV remote: 開いているホストfd・検索セッションを片付ける。組み込みの通知も
+     * 消す（再起動後に HOSTDRV.SYS が組み込まれたら改めて書かれる）。 */
     hostdrv_remote_reset();
+    b->hostdrv_rd.drive = 0;
 }
 
 /* MCP/ソフトリセット用の公開ラッパ（bus_reset_peripheral は mc68k_bus_t.reset_peripheral

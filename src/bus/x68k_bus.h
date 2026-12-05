@@ -442,6 +442,13 @@ const uint32_t *x68k_bus_get_text_palette_argb(const x68k_bus_t *bus);
  */
 void x68k_bus_hostdrv_configure(x68k_bus_t *bus, const char *host_dir);
 
+/* HOSTDRV.SYS が組み込まれたドライブ番号（A:=0〜Z:=25）。未通知なら -1。
+ * HOSTDRV.SYS が初期化時に DRIVE レジスタ（$EA020A）へ書いた値で、リセットで -1 に戻る。 */
+int x68k_bus_hostdrv_drive(const x68k_bus_t *bus);
+
+/* 公開中のホストディレクトリ（hostdrv_dir）。未設定なら空文字列。 */
+const char *x68k_bus_hostdrv_dir(const x68k_bus_t *bus);
+
 /*
  * HOSTFILE: 稼働中のエミュレータと macOS 間でファイルを1本単位で
  * やり取りする MMIO 裏口（0xEA0100-0xEA0117）のホスト側API。HOSTDRV と異なり

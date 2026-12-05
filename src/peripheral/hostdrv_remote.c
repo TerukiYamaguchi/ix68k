@@ -56,6 +56,10 @@ int hostdrv_remote_is_configured(void) {
     return s_configured;
 }
 
+const char *hostdrv_remote_host_dir(void) {
+    return s_host_dir;
+}
+
 static void mem_write32(const hostdrv_rd_mem_t *mem, uint32_t addr, uint32_t val) {
     mem->write8(mem->ctx, addr, (uint8_t)(val >> 24));
     mem->write8(mem->ctx, addr + 1, (uint8_t)(val >> 16));
@@ -1219,6 +1223,10 @@ void hostdrv_remote_reg_write8(hostdrv_remote_t *st, const hostdrv_rd_mem_t *mem
         return;
     case 0x07:
         st->reg_a5 = (st->reg_a5 & 0xFFFFFF00u) | (uint32_t)val;
+        return;
+    case 0x0A: /* DRIVE */
+        if (val <= HOSTDRV_RD_DRIVE_MAX)
+            st->drive = (uint8_t)(val + 1u);
         return;
     default:
         return;

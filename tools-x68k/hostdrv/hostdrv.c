@@ -52,6 +52,7 @@ extern uint32_t hostdrv_probe_magic(void);
 #define HOSTDRV_RD_COMMAND (*(volatile uint8_t *)(HOSTDRV_RD_BASE + 0x02))
 #define HOSTDRV_RD_REG_A5  (*(volatile uint32_t *)(HOSTDRV_RD_BASE + 0x04))
 #define HOSTDRV_RD_REG_D0  (*(volatile uint16_t *)(HOSTDRV_RD_BASE + 0x08))
+#define HOSTDRV_RD_DRIVE   (*(volatile uint8_t *)(HOSTDRV_RD_BASE + 0x0A))
 
 #define HOSTDRV_RD_CMD_EXEC 0x02u
 #define HOSTDRV_RD_MAGIC_OK 0x4844u /* 'H','D': ホストディレクトリ設定済み */
@@ -100,6 +101,9 @@ int interrupt(void) {
             req->errl = 0;
             req->errh = 0;
             hostdrv_active = 1;
+            /* ホスト（MCP の HOSTDRV STATUS）へドライブ番号を知らせる。DRIVE レジスタの
+             * ない古い ix68k でもウィンドウ内の書き込みは無視されるだけ。 */
+            HOSTDRV_RD_DRIVE = drive_no;
             hostdrv_init_message[HOSTDRV_INIT_MESSAGE_DRIVE_INDEX] = (uint8_t)('A' + drive_no);
             hostdrv_b_print(hostdrv_init_message);
         }

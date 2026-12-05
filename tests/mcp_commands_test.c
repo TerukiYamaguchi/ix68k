@@ -468,6 +468,9 @@ static void test_misc_replies(void) {
     /* HOSTFILEは未ハンドシェイクなら state=0 len=0。 */
     assert(strcmp(run("HOSTFILE STATUS"), "OK 0 0\n") == 0);
 
+    /* HOSTDRV は未設定・未通知なら NONE だけ（設定後は test_hostdrv_status）。 */
+    assert(strcmp(run("HOSTDRV STATUS"), "OK NONE\n") == 0);
+
     /* DISK_STATUS はユニットごとの行テキストを生バイト列で返す（パスに空白を
      * 含みうるため）。メディア無しは "=" の右が空。 */
     run("DISK STATUS");
@@ -1091,6 +1094,17 @@ static void test_reset_ram_init(void) {
     printf("test_reset_ram_init: OK\n");
 }
 
+/* HOSTDRV STATUS: 設定と通知（DRIVE レジスタ $EA020A への書き込み）があれば、ドライブ名と
+ * ホストディレクトリ（空白を含みうるので行末まで）を返す。hostdrv_dir の設定は取り消せず、
+ * 設定中は SNAPSHOT が NOTREADY になるため、main の最後に呼ぶ。 */
+static void test_hostdrv_status(void) {
+    x68k_bus_hostdrv_configure(s_bus, "/tmp/host dir");
+    assert(strcmp(run("HOSTDRV STATUS"), "OK NONE /tmp/host dir\n") == 0);
+    x68k_bus_write8(s_bus, 0xEA020Au, 6); /* G: */
+    assert(strcmp(run("HOSTDRV STATUS"), "OK G: /tmp/host dir\n") == 0);
+    printf("test_hostdrv_status: OK\n");
+}
+
 int main(void) {
     setup();
     test_dispatch();
@@ -1109,6 +1123,7 @@ int main(void) {
     test_snapshot_commands();
     test_async_wait();
     test_reset_ram_init();
+    test_hostdrv_status(); /* hostdrv_dir を設定するので最後 */
     printf("mcp_commands_test: 全テストOK\n");
     return 0;
 }

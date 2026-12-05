@@ -26,6 +26,7 @@
 | `mouse_click` | マウスボタンをクリック |
 | `joystick` | ジョイスティック#1/#2の状態を管理（`action="set"/"release"`、離すまで保持） |
 | `hostfile` | macOS↔Human68k間のファイル転送（`action="put"/"get"/"status"`） |
+| `hostdrv` | HOSTDRV が組み込まれたドライブ名と、公開中のホスト側ディレクトリ |
 | `trace_iocs` | IOCS/TRAP 呼び出しの全トレースを stderr ログへ出力 |
 | `key_wait` | CPU のキー入力待ち検出（`action="wait"`でブロック、`"check"`で即時確認。旧`is_waiting_for_key`/`wait_key_input`を統合） |
 | `read_text_events` | IOCS `B_PUTC`/`B_PRINT`とテキストプローブの出力を非停止で取得（サーバ側に直近1MiB保持） |
@@ -79,6 +80,22 @@ run_command("DRIVE")    # 現在どのドライブレターがどのユニット
 # 対応するユニットが空なら、切り替え・アクセス前にinsertする
 disk(action="insert", media="fd", index=<空だった番号>, path="...")
 ```
+
+### HOSTDRV のドライブを見つける
+
+HOSTDRV のドライブレターは CONFIG.SYS の構成で変わるため、決め打ちしない。
+
+1. MCP の `hostdrv()` で確かめる。`drive=G:` のように、HOSTDRV.SYS が組み込まれたドライブ名と、
+   公開中のホスト側ディレクトリ（`host_dir`）が返る。
+2. `drive=未通知` なら、HOSTDRV.SYS が組み込まれていないか、ドライブ名を通知しない古い版である。
+   古い版なら `run_command("DRIVE")` で「その他のタイプ」と出るドライブが HOSTDRV である可能性が高い。
+   ただし、ほかのデバイスドライバのドライブも同じ表示になりうるので、`DIR <d:>` のボリューム名が
+   `hostdrv_dir` の最後のディレクトリ名（例: `hostdrv_dir = tests/work` なら `work`）になっているか、
+   ファイル一覧がホスト側のディレクトリの中身と一致するかを確かめて確定する。
+3. ファイルが 0 個（`0K Byte` 使用）なら、`host_dir` のディレクトリがホストに存在しない可能性がある。
+   存在しなくてもエラーにはならず、空のドライブに見える。相対パスは設定ファイルの解決基準で決まる
+   （確認した例: ix68k のリポジトリ直下から `-config local/profiles/...` で起動したとき、
+   `tests/work` はリポジトリ直下の `tests/work/` だった。`tests/work/` は gitignore 対象）。
 
 ## FD0からの強制起動テスト（OPT.1相当、SRAM起動デバイス設定を一時的に無視）
 

@@ -472,6 +472,32 @@ static void mcp_cmd_hostfile_status(x68k_bus_t *bus, mcp_context_t *ctx, const c
     mcp_reply(reply, (size_t)len);
 }
 
+/* ---- HOSTDRV ----------------------------------------------------------- */
+
+/* HOSTDRV STATUS: OK <ドライブ> [<ホストディレクトリ>]
+ * ドライブは HOSTDRV.SYS が組み込まれたドライブ名（"G:" 等）、未通知なら "NONE"。
+ * ホストディレクトリ（パスに空白を含みうるので行末まで）は hostdrv_dir 未設定なら省く。 */
+static void mcp_cmd_hostdrv_status(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
+    (void)ctx;
+    (void)args;
+    int drive = x68k_bus_hostdrv_drive(bus);
+    const char *dir = x68k_bus_hostdrv_dir(bus);
+    char drive_name[8];
+    char reply[600];
+
+    if (drive >= 0)
+        snprintf(drive_name, sizeof(drive_name), "%c:", 'A' + drive);
+    else
+        snprintf(drive_name, sizeof(drive_name), "NONE");
+    int len = dir[0] ? snprintf(reply, sizeof(reply), "OK %s %s\n", drive_name, dir)
+                     : snprintf(reply, sizeof(reply), "OK %s\n", drive_name);
+    if (len < 0 || (size_t)len >= sizeof(reply)) {
+        mcp_err(MCP_ERR_IO, "reply too long");
+        return;
+    }
+    mcp_reply(reply, (size_t)len);
+}
+
 /* ---- DISK -------------------------------------------------------------- */
 
 /* DISK INSERT <FD|SCSI> <index> <path> */
@@ -1834,6 +1860,9 @@ static const mcp_action_entry_t s_act_hostfile[] = {
     {"GET", mcp_cmd_hostfile_get},
     {"STATUS", mcp_cmd_hostfile_status},
 };
+static const mcp_action_entry_t s_act_hostdrv[] = {
+    {"STATUS", mcp_cmd_hostdrv_status},
+};
 static const mcp_action_entry_t s_act_disk[] = {
     {"INSERT", mcp_cmd_disk_insert},
     {"EJECT", mcp_cmd_disk_eject},
@@ -1913,6 +1942,7 @@ static const mcp_group_entry_t s_groups[] = {
     MCP_GROUP("EXC", s_act_exc),
     MCP_GROUP("DISK", s_act_disk),
     MCP_GROUP("HOSTFILE", s_act_hostfile),
+    MCP_GROUP("HOSTDRV", s_act_hostdrv),
     MCP_GROUP("KEY", s_act_key),
     MCP_GROUP("MOUSE", s_act_mouse),
     MCP_GROUP("JOY", s_act_joy),

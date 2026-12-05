@@ -243,6 +243,17 @@ GET/PUT は send/scp 等と同じく「自分から見た自分の動作」を�
   - `"status"` — 転送のハンドシェイク状態を取得する（`macos_path`は無視）。put/getが相手側の操作待ちで進まないときの確認用。戻り値: `"state=<0-2> (<日本語ラベル>), len=<バイト数>"`（state: 0=空、1=GET待ち、2=PUT待ち）
 - `macos_path`: `action="put"/"get"`で使うmacOS側ファイルの絶対パス
 
+
+---
+
+### `hostdrv()`
+
+HOSTDRV（ホストのディレクトリを公開するリモートドライブ）の状態を返します。
+
+- 戻り値: `"drive=<ドライブ名>, host_dir=<ホスト側ディレクトリ>"`
+  - `drive`: ゲストの `HOSTDRV.SYS` が組み込まれたドライブ名（例: `G:`）。組み込み時に HOSTDRV.SYS が DRIVE レジスタ（`$EA020A`）へ書いた値で、リセットで消え、次に組み込まれたときに再び書かれる。組み込まれていないとき、または通知に未対応の古い HOSTDRV.SYS では `未通知`。
+  - `host_dir`: 設定 `hostdrv_dir` のディレクトリ。未設定なら `未設定`。
+- `DRIVE` コマンドの「その他のタイプ」から推測せずに、HOSTDRV のドライブを確定するのに使います。
 ---
 
 ### `key_wait(action="wait", timeout_ms=5000)`
@@ -823,6 +834,7 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `DISK WP <FD\|SCSI> <index> <ON\|OFF>` | `OK` / `ERR BADARG` / `ERR NOTREADY`（未挿入 or FDCビジー/SCSIバス選択中） / `ERR IO`。SCSIは対象がリムーバブルのMOでない場合（固定HDD・CD-ROM）`ERR BADARG` |
 | `HOSTFILE PUT <path>` / `HOSTFILE GET <path>` | `OK <size>` / `ERR IO` / `ERR NOTREADY` |
 | `HOSTFILE STATUS` | `OK <state> <len>` |
+| `HOSTDRV STATUS` | `OK <drive> [<dir>]`（`<drive>` は `G:` 等、未通知なら `NONE`。`<dir>` は `hostdrv_dir`。空白を含みうるので行末まで。未設定なら省く） |
 | `KEY SCAN <hex>` / `KEY DOWN <hex>` / `KEY UP <hex>` / `KEY CLEAR` | `OK` |
 | `KEY CHECK` | `OK 1` / `OK 0`（ノンブロッキング） |
 | `KEY WAIT <timeout_ms>` | `OK 1` / `ERR TIMEOUT` |
