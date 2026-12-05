@@ -13,8 +13,8 @@ text_probe(action="enable") の binary_path に渡す）。
                     （S+0=cp、S+4=count、S+8=q）ので、積めた分 count-D0 だけを採る
     ttyoutput       入口（S+4=c、S+8=tp）。改行・ESC など OPOST で変換される文字
   どちらも [tp+t_oproc] == ptsstart のときだけ採る（ite の出力を除く）。
-  tp+t_outq（q）= tp+0x68、t_oproc = tp+0x16C はメモリで確かめた値で、ソースの構造体定義とは
-  照合していない（t_oproc は --tty-oproc-offset で変えられる）。
+  tp+t_outq（q）= tp+0x68、t_oproc = tp+0x16C は、メモリで確かめた値を NetBSD 11.1 の
+  sys/sys/tty.h の struct tty（m68k の offsetof）とも照合した（t_oproc は --tty-oproc-offset で変えられる）。
 
   make_text_profile.py <image.hds> [--kernel-out <path>] [--profile <name>] [--partition N]
                        [--tty-oproc-offset N]
@@ -319,8 +319,8 @@ def main() -> int:
     print(f"カーネル:     {kernel_out}")
     print("自動:         MCP サーバがカーネルのロード後に自動で有効にする（text_probe(action=\"status\") の AUTO=）")
     print(f"手動で止める: breakpoint(action=\"wait\", address=0x{entry_pc:x}, timeout_ms=25000)  # {PROBES[0].symbol}")
-    print(f"pty の出力は source={PTY_SOURCE}（すべての pty が混ざる）。オフセット $68・${args.tty_oproc_offset:X} は"
-          "ソースの構造体定義と未照合")
+    print(f"pty の出力は source={PTY_SOURCE}（すべての pty が混ざる）。オフセット $68・${args.tty_oproc_offset:X}"
+          "（既定値は NetBSD 11.1 の struct tty と照合済み）")
     print(f'手動で有効に: text_probe(action="enable", profile="{args.profile}", binary_path="{kernel_out.resolve()}")')
     return 0
 

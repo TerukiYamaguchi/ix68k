@@ -280,6 +280,7 @@ read_text_events(source="pty.netbsd", detail="text")
 - 出力キューが満杯で積めなかった改行などは、カーネルが再試行するため重複することがあります
   （11.1 で `ls -l /usr/bin` の 30404 バイトのうち改行 1 回）。
 - 採取点は `ttwrite`・`ttyoutput` の中の位置と、`struct tty` のオフセット（`t_outq` = `$68`、`t_oproc` = `$16C`）で
-  決めています。オフセットはメモリで確かめた値で、ソースの構造体定義とは照合していません。カーネルを変えたときは
+  決めています。オフセットはメモリで確かめた値で、NetBSD 11.1 の `sys/sys/tty.h` の `struct tty` とも照合済みです
+  （10.1 も構造体定義は同じ）。カーネルを変えたときは
   プロファイルを作り直してください（11.1 以外では未確認です）。`COND_MISS` が増えるのに pty の出力が取れないときは、
   `text_probe(action="status")` で確認し、`--tty-oproc-offset` を試します。
