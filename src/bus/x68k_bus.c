@@ -2147,6 +2147,14 @@ int x68k_bus_fdc_motor_on(const x68k_bus_t *bus) {
     return bus->fdc_motor_on;
 }
 
+uint8_t *x68k_bus_main_ram(x68k_bus_t *bus) {
+    return bus->ram;
+}
+
+uint32_t x68k_bus_main_ram_limit(const x68k_bus_t *bus) {
+    return ram_limit(bus);
+}
+
 uint8_t x68k_bus_read_ram_byte(const x68k_bus_t *bus, uint32_t addr) {
     if (addr >= RAM_BUF_SIZE)
         return 0;

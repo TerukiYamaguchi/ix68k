@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "app/ram_init.h"
 #include "audio/audio_mixer.h"
 #include "mc68000/cpu_types.h"
 #include "bus/x68k_bus.h"
@@ -40,6 +41,7 @@ typedef struct {
     int window_fullscreen;                /* 1=フルスクリーンで起動 */
     int window_zoom_x10;                  /* 画面の表示倍率を10倍した整数（10/15/20）。既定10 */
     unsigned local_memory_mb;             /* 060turbo ローカルメモリ。0=off、16/32/64/128 */
+    x68k_ram_init_t ram_init;             /* リセット・起動時のメインRAMの初期化（既定 off） */
     x68k_timing_profile_t timing_profile; /* series。accelerator 指定時は解決後に置換される */
     x68k_timing_profile_t accelerator;    /* 060TURBO / 040TURBO。未指定は NONE */
     int bus_timing_off;                   /* 1=バス wait なし（計測・デバッグ専用） */
@@ -80,6 +82,9 @@ typedef enum {
     X68K_CONFIG_ERROR_FILE_OPEN,
     X68K_CONFIG_ERROR_JOYSTICK_PAD,
     X68K_CONFIG_ERROR_WINDOW_SCALE,
+    X68K_CONFIG_ERROR_RAM_INIT,
+    X68K_CONFIG_ERROR_RAM_SEED,
+    X68K_CONFIG_ERROR_RAM_SEED_MODE, /* random 以外でシードを指定した */
 } x68k_config_error_code_t;
 
 typedef struct {

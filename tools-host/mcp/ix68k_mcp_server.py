@@ -86,7 +86,7 @@ def _raw_send(cmd: str, timeout: float, body: bytes = b"") -> tuple[str, bytes]:
 # ワイヤプロトコル版。エミュレータ側の MCP_PROTO_VERSION（src/mcp/commands.c）と
 # 一致していなければならない。ずれたまま使うと全コマンドが ERR UNKNOWN になり、
 # 「エミュレータのビルドが古い」ことに気付けないので接続時に必ず確認する。
-_PROTO_EXPECTED = 5
+_PROTO_EXPECTED = 6
 _wire = WireClient((HOST, PORT) if _USE_TCP else SOCK_PATH)
 
 
@@ -1683,15 +1683,59 @@ def write_memory(address: int, data: list[int]) -> str:
     return f"{len(data)} バイトを 0x{address:08X} に書き込みました"
 
 
+_RAM_INIT_MODES = ("off", "zero", "random")
+_RAM_SEED_MAX = (1 << 64) - 1
+
+
+def _reset_command(force_fd0: bool, ram_init: str | None, ram_seed: int | None) -> str:
+    """RESET のワイヤ文字列を組み立てる。不正な指定は送る前に ValueError にする。"""
+    parts = ["RESET"]
+    if force_fd0:
+        parts.append("FD0")
+    if ram_init is not None:
+        mode = ram_init.lower()
+        if mode not in _RAM_INIT_MODES:
+            raise ValueError(f"ram_init は {' / '.join(_RAM_INIT_MODES)} のいずれか: {ram_init!r}")
+        parts.append(f"RAM={mode.upper()}")
+    if ram_seed is not None:
+        # random 以外でのシード指定は、黙って無視せずエラーにする（エミュレータ側も同じ）。
+        if ram_init is None or ram_init.lower() != "random":
+            raise ValueError("ram_seed は ram_init='random' のときだけ指定できる")
+        if isinstance(ram_seed, bool) or not 0 <= ram_seed <= _RAM_SEED_MAX:
+            raise ValueError(f"ram_seed は 0〜2**64-1 の整数: {ram_seed!r}")
+        parts.append(f"SEED=0x{ram_seed:016X}")
+    return " ".join(parts)
+
+
+def _describe_ram_init(status: str) -> str:
+    """RESET 応答の RAM_INIT= などを読み、ツールの返り値に添える文を作る。"""
+    fields = dict(token.split("=", 1) for token in status.split()[1:] if "=" in token)
+    mode = fields.get("RAM_INIT")
+    if mode is None:
+        return ""
+    if mode == "random":
+        return (f"（メインRAMを乱数で初期化: SEED={fields.get('SEED')} "
+                f"RANGE={fields.get('RANGE')} ALGO={fields.get('ALGO')}）")
+    return f"（メインRAMを {mode} で初期化: RANGE={fields.get('RANGE')}）"
+
+
 @mcp.tool()
-def reset(force_fd0: bool = False) -> str:
+def reset(force_fd0: bool = False, ram_init: str | None = None,
+          ram_seed: int | None = None) -> str:
     """エミュレータをソフトリセットする（SRAM は保持）。
 
     force_fd0=True で実機の「OPT.1キーを押しながら電源投入/リセット」相当
     （強制的にFD0から起動する）を再現する。
+
+    ram_init（試験用）: そのリセットでメインRAM（$000000-$BFFFFF）を埋める。
+      "off"（埋めない）| "zero" | "random"。省略時はエミュレータの起動時設定
+      （-ram-init / ram_init。既定 off）に従う。埋めると、リセット前に write_memory で
+      書いた値も消える（$1000 以上。$0-$FFF は IPLROM が初期化する）。
+    ram_seed: random のシード（0〜2**64-1）。ram_init="random" のときだけ指定できる。
+      省略すると毎回新しく作り、返り値に出す（その値を渡せば同じ内容を再現できる）。
     """
-    status, _ = _send_command("RESET FD0" if force_fd0 else "RESET")
-    if status != "OK":
+    status, _ = _send_command(_reset_command(force_fd0, ram_init, ram_seed))
+    if status.split(" ", 1)[0] != "OK":
         raise RuntimeError(f"エラー: {status}")
     try:
         if _auto_text["owned"]:
@@ -1700,7 +1744,8 @@ def reset(force_fd0: bool = False) -> str:
             _text_probe_command("CLEAR")
     finally:
         _auto_text_reset_state()
-    return "OPT.1相当でリセットしました（FD0強制起動）" if force_fd0 else "リセットしました"
+    message = "OPT.1相当でリセットしました（FD0強制起動）" if force_fd0 else "リセットしました"
+    return message + _describe_ram_init(status)
 
 
 @mcp.tool()

@@ -151,6 +151,33 @@ static int parse_local_memory(const char *v, unsigned *out) {
     return 0;
 }
 
+/* ram_init / -ram-init。不正ならエラーを記録する。 */
+static void parse_ram_init_mode(const char *key, const char *v, x68k_config_t *cfg,
+                                x68k_config_error_t *error) {
+    if (!x68k_ram_init_parse_mode(v, &cfg->ram_init.mode))
+        set_error(error, X68K_CONFIG_ERROR_RAM_INIT, key, v);
+}
+
+/* ram_seed / -ram-seed。不正ならエラーを記録する。 */
+static void parse_ram_init_seed(const char *key, const char *v, x68k_config_t *cfg,
+                                x68k_config_error_t *error) {
+    if (x68k_ram_init_parse_seed(v, &cfg->ram_init.seed))
+        cfg->ram_init.seed_specified = true;
+    else
+        set_error(error, X68K_CONFIG_ERROR_RAM_SEED, key, v);
+}
+
+/* ram_init と ram_seed は組で上書きする。後の層（後の設定ファイル・CLI）が ram_init だけを
+ * 指定したら、前の層のシードを捨てる。捨てないと、設定ファイルの
+ * ram_init = random / ram_seed = N を CLI の -ram-init off で無効化できない
+ * （random 以外でのシード指定はエラーにするため）。 */
+static void finish_ram_init_layer(x68k_config_t *cfg, int mode_set, int seed_set) {
+    if (mode_set && !seed_set) {
+        cfg->ram_init.seed_specified = false;
+        cfg->ram_init.seed = 0;
+    }
+}
+
 static void set_path(char *dst, size_t dstsz, const char *val) {
     strncpy(dst, strcmp(val, "none") == 0 ? "" : val, dstsz - 1);
 }
@@ -164,6 +191,7 @@ static int config_load_file(const char *path, x68k_config_t *cfg, x68k_config_er
         return 1;
     }
     char line[1024];
+    int ram_mode_set = 0, ram_seed_set = 0;
     while (fgets(line, sizeof(line), f)) {
         char *p = line;
         while (*p == ' ' || *p == '\t')
@@ -241,8 +269,16 @@ static int config_load_file(const char *path, x68k_config_t *cfg, x68k_config_er
             set_error(error, X68K_CONFIG_ERROR_LOCAL_MEMORY, key, val);
         else if (strcmp(key, "fpu") == 0 && !parse_fpu(val, &cfg->fpu))
             set_error(error, X68K_CONFIG_ERROR_FPU, key, val);
+        else if (strcmp(key, "ram_init") == 0) {
+            parse_ram_init_mode(key, val, cfg, error);
+            ram_mode_set = 1;
+        } else if (strcmp(key, "ram_seed") == 0) {
+            parse_ram_init_seed(key, val, cfg, error);
+            ram_seed_set = 1;
+        }
     }
     fclose(f);
+    finish_ram_init_layer(cfg, ram_mode_set, ram_seed_set);
     return error->code != X68K_CONFIG_ERROR_NONE;
 }
 
@@ -332,7 +368,14 @@ static const char s_default_config[] =
     "# ---- デバッグ ----\n"
     "# HIOCS.X / IOCS.X 常駐時のコンソール出力を、MCP が自動で採取する（既定 true）。\n"
     "# 起動オプション -text-auto-probe <true|false> でも指定できる（起動オプションが優先）。\n"
-    "# text_auto_probe = true\n";
+    "# text_auto_probe = true\n"
+    "# 試験用: リセット・起動のたびにメインRAM（$000000-$BFFFFF）を埋める:\n"
+    "# off（既定）| zero | random。\n"
+    "# 有効にすると、RAMが残る実機のソフトリセットとは挙動が異なる。\n"
+    "# 起動オプション -ram-init でも指定できる（起動オプションが優先）。\n"
+    "# ram_init = off\n"
+    "# random のシード（10進数か 0x 付き16進数）。省略するとリセットのたびに作り直す。\n"
+    "# ram_seed = 0x0123456789ABCDEF\n";
 
 const char *x68k_config_loaded_dir(void) {
     return s_loaded_dir[0] ? s_loaded_dir : NULL;
@@ -536,6 +579,7 @@ static int config_load_defaults_and_file(int argc, char *argv[], x68k_config_t *
 
 static int parse_cli(int argc, char *argv[], x68k_config_t *cfg, x68k_cli_options_t *opt,
                      x68k_config_error_t *error) {
+    int ram_mode_set = 0, ram_seed_set = 0;
     for (int i = 1; i < argc; i++) {
 #define STRING_OPTION(flag, field)                  \
     if (strcmp(argv[i], flag) == 0 && i + 1 < argc) \
@@ -618,6 +662,20 @@ static int parse_cli(int argc, char *argv[], x68k_config_t *cfg, x68k_cli_option
         else if (strcmp(argv[i], "-fpu") == 0 && i + 1 < argc &&
                  !parse_fpu(argv[++i], &cfg->fpu))
             set_error(error, X68K_CONFIG_ERROR_FPU, "-fpu", argv[i]);
+        else if (strcmp(argv[i], "-ram-init") == 0) {
+            if (++i >= argc)
+                set_error(error, X68K_CONFIG_ERROR_RAM_INIT, "-ram-init", "");
+            else
+                parse_ram_init_mode("-ram-init", argv[i], cfg, error);
+            ram_mode_set = 1;
+        }
+        else if (strcmp(argv[i], "-ram-seed") == 0) {
+            if (++i >= argc)
+                set_error(error, X68K_CONFIG_ERROR_RAM_SEED, "-ram-seed", "");
+            else
+                parse_ram_init_seed("-ram-seed", argv[i], cfg, error);
+            ram_seed_set = 1;
+        }
         else if (strcmp(argv[i], "-render-load-us") == 0 && i + 1 < argc) {
             cfg->render_load_us = atoi(argv[++i]);
             if (cfg->render_load_us < 0)
@@ -655,6 +713,7 @@ static int parse_cli(int argc, char *argv[], x68k_config_t *cfg, x68k_cli_option
             strcmp(argv[++i], "off") != 0;
 #undef STRING_OPTION
     }
+    finish_ram_init_layer(cfg, ram_mode_set, ram_seed_set);
     return error->code != X68K_CONFIG_ERROR_NONE;
 }
 
@@ -666,6 +725,7 @@ const char *x68k_config_usage(void) {
            "[-cpu-clock <MHz>] [-local-memory <off|0|16|32|64|128>] [-series "
            "<x68000|xvi|x68030>] [-accelerator <none|060turbo|040turbo>] "
            "[-bus-timing <on|off>] "
+           "[-ram-init <off|zero|random>] [-ram-seed <シード>] "
            "...\n"
            "\n"
            "  -config <ファイル>  設定ファイル（複数指定可、後のものが優先。既定: ix68k.cfg "
@@ -678,6 +738,10 @@ const char *x68k_config_usage(void) {
            "  -accelerator <名前> X68030 専用 CPU アクセラレータ（既定: none）\n"
            "  -window-scale <倍率> 画面の大きさ: 1 | 1.5 | 2 | fullscreen（既定: 1）\n"
            "  -bus-timing <on|off> off でバス wait なし（計測・デバッグ専用。既定: on）\n"
+           "  -ram-init <モード>  リセット・起動のたびにメインRAMを埋める（試験用）:\n"
+           "                      off | zero | random（既定: off）\n"
+           "  -ram-seed <シード>  random のシード（10進数か 0x 付き16進数）。"
+           "省略時は毎回作り直す\n"
            "  -h, --help          この使い方を表示して終了\n"
            "  -V, --version       バージョンを表示して終了\n"
            "\n"
@@ -696,7 +760,14 @@ int x68k_config_load_from_args(int argc, char *argv[], x68k_config_t *cfg,
                                x68k_cli_options_t *opt, x68k_config_error_t *error) {
     memset(error, 0, sizeof(*error));
     int config_error = config_load_defaults_and_file(argc, argv, cfg, error);
-    return parse_cli(argc, argv, cfg, opt, error) || config_error;
+    int cli_error = parse_cli(argc, argv, cfg, opt, error);
+    /* random 以外でのシード指定は、黙って無視せずエラーにする。 */
+    if (cfg->ram_init.seed_specified && cfg->ram_init.mode != X68K_RAM_INIT_RANDOM) {
+        set_error(error, X68K_CONFIG_ERROR_RAM_SEED_MODE, "ram_seed",
+                  x68k_ram_init_mode_name(cfg->ram_init.mode));
+        return 1;
+    }
+    return cli_error || config_error;
 }
 
 int x68k_config_resolve_timing(x68k_config_t *cfg, x68k_config_error_t *error) {
@@ -858,6 +929,18 @@ void x68k_config_format_error(const x68k_config_error_t *error, char *buf, size_
                  error->key, error->value);
     } else if (error->code == X68K_CONFIG_ERROR_BUS_TIMING) {
         snprintf(buf, size, "%s の指定値が不正です: %s（on、off のいずれか）", error->key,
+                 error->value);
+    } else if (error->code == X68K_CONFIG_ERROR_RAM_INIT) {
+        snprintf(buf, size, "%s の指定値が不正です: %s（off、zero、random のいずれか）",
+                 error->key, error->value);
+    } else if (error->code == X68K_CONFIG_ERROR_RAM_SEED) {
+        snprintf(buf, size,
+                 "%s の指定値が不正です: %s（64bit の符号なし整数。10進数か 0x 付き16進数）",
+                 error->key, error->value);
+    } else if (error->code == X68K_CONFIG_ERROR_RAM_SEED_MODE) {
+        snprintf(buf, size,
+                 "ram_seed（-ram-seed）は ram_init = random のときだけ指定できます"
+                 "（ram_init = %s）。",
                  error->value);
     } else if (error->code == X68K_CONFIG_ERROR_TIMING_PROFILE) {
         snprintf(buf, size, "%s の指定値が不正です: %s（x68000、xvi、x68030）", error->key,

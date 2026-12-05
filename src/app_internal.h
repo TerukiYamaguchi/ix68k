@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <time.h>
 #include "app/frame_timing.h"
+#include "app/ram_init.h"
 #include "audio/audio_mixer.h"
 #include "bus/x68k_bus.h"
 #include "mc68000/cpu_types.h"
@@ -65,6 +66,9 @@ typedef struct {
     audio_frame_buffers_t audio_buffers;
     int trace_iocs;
     int text_auto_probe; /* MCP CONFIG GET TEXT_AUTO_PROBE が返す値（起動時設定） */
+    /* リセット時のメインRAM初期化の既定（起動時設定）。MCP RESET が RAM= を省略したとき・
+     * ホットキーのリセットで使い、CONFIG GET RAM_INIT / RAM_SEED が返す。 */
+    x68k_ram_init_t ram_init;
     int whiteband_halt_on;
     int iocs_ring_pos;
     int iocs_ring_cnt;
@@ -90,8 +94,25 @@ int app_runtime_render_enabled(void);
  * ran <= 0 でも CRTC は 1 サイクル進め、停止中に走査が凍結するのを防ぐ。 */
 void x68k_cycle_catchup(x68k_bus_t *bus, int ran);
 
-/* ROM ベクタ、周辺機器、CPU、デバッグ状態の順にマシン全体をリセットする。 */
+/* 実際に行ったメインRAMの初期化。seed は mode が random のときだけ意味を持つ。 */
+typedef struct {
+    x68k_ram_init_mode_t mode;
+    uint64_t seed;
+} app_ram_init_result_t;
+
+/* ROM ベクタ、周辺機器、CPU、デバッグ状態の順にマシン全体をリセットする。
+ * メインRAMの初期化は起動時設定（s_app.ram_init）に従う。 */
 void app_reset_machine(x68k_bus_t *bus);
+
+/* app_reset_machine() と同じだが、メインRAMの初期化を ram_init で指定する（NULL なら
+ * 起動時設定）。埋めるのはリセットベクタを書き戻す前。result（NULL 可）に実際に行った
+ * 初期化を返す。 */
+void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
+                           app_ram_init_result_t *result);
+
+/* 起動時のメインRAM初期化。s_app.ram_init に設定を記録し、ROM を読み込む前に埋めて
+ * ログを出す（off でもモードを出す）。ベクタとスタブは後の ROM 読み込みが書く。 */
+void app_ram_init_startup(x68k_bus_t *bus, const x68k_ram_init_t *ram_init);
 
 /* $ED0018 を標準の探索順へ一時変更し、FD0 からの起動を要求する。
  * 呼び出し前に app_reset_machine() でリセットしておく。 */

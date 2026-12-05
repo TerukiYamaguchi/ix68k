@@ -14,7 +14,7 @@ import struct
 import sys
 from typing import Callable, Iterable
 
-PROTO_EXPECTED = 5
+PROTO_EXPECTED = 6
 DEFAULT_PORT = 26800
 PORT_MIN = 1024
 PORT_MAX = 65535

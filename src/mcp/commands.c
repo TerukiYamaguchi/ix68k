@@ -29,8 +29,10 @@
  * 「エミュレータが古い」ことを（コマンドが軒並みエラーになる前に）判別する。
  * v3: 長さプレフィックスのフレーミング＋tag＋base64廃止。
  * v4: stopinfoへMODE/CAP/EXECを常時追加。
- * v5: PERFグループ（サイクル計測）を追加。 */
-#define MCP_PROTO_VERSION 5
+ * v5: PERFグループ（サイクル計測）を追加。
+ * v6: RESET に RAM= / SEED=（メインRAMの初期化）を追加し、初期化したときの応答に
+ *     RAM_INIT= などを付ける。CONFIG GET に RAM_INIT / RAM_SEED を追加。 */
+#define MCP_PROTO_VERSION 6
 
 typedef void (*mcp_action_fn)(x68k_bus_t *bus, mcp_context_t *ctx, const char *args);
 
@@ -146,22 +148,96 @@ static void mcp_cmd_hello(x68k_bus_t *bus, mcp_context_t *ctx, const char *args)
     mcp_reply(reply, (size_t)n);
 }
 
-/* RESET [FD0]: 引数 FD0 で実機の「OPT.1を押しながらリセット」相当。 */
-static void mcp_cmd_reset(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
-    (void)ctx;
-    int force_fd0 = strcmp(args, "FD0") == 0;
-    if (!force_fd0 && args[0] != '\0') {
-        mcp_err(MCP_ERR_BADARG, "RESET takes nothing or FD0");
+#define MCP_RESET_USAGE       "RESET [FD0] [RAM=OFF|ZERO|RANDOM] [SEED=<n>]"
+#define MCP_RESET_RAM_PREFIX  "RAM="
+#define MCP_RESET_SEED_PREFIX "SEED="
+#define MCP_RESET_RANGE_TEXT  "000000-BFFFFF"
+
+/* RESET の引数。ram_specified が偽なら、RAM の初期化は起動時設定に従う。 */
+typedef struct {
+    int force_fd0;
+    int ram_specified;
+    x68k_ram_init_t ram_init;
+} mcp_reset_args_t;
+
+/* RESET の引数を解釈する。順不同で、同じ指定の重複・未知のトークンはエラー。
+ * SEED= は RAM=RANDOM と組でだけ受け付ける（黙って無視しない）。失敗時は応答済みで 0。 */
+static int mcp_parse_reset_args(const char *args, mcp_reset_args_t *out) {
+    memset(out, 0, sizeof(*out));
+    while (*args) {
+        char tok[32];
+        int ok = 1;
+        args = mcp_next_token_strict(args, tok, sizeof(tok), &ok);
+        const size_t ram_len = strlen(MCP_RESET_RAM_PREFIX);
+        const size_t seed_len = strlen(MCP_RESET_SEED_PREFIX);
+        if (!ok) {
+            mcp_err(MCP_ERR_BADARG, MCP_RESET_USAGE);
+            return 0;
+        }
+        if (strcmp(tok, "FD0") == 0 && !out->force_fd0) {
+            out->force_fd0 = 1;
+        } else if (strncmp(tok, MCP_RESET_RAM_PREFIX, ram_len) == 0 && !out->ram_specified) {
+            if (!x68k_ram_init_parse_mode(tok + ram_len, &out->ram_init.mode)) {
+                mcp_err(MCP_ERR_BADARG, "RAM= takes OFF, ZERO or RANDOM");
+                return 0;
+            }
+            out->ram_specified = 1;
+        } else if (strncmp(tok, MCP_RESET_SEED_PREFIX, seed_len) == 0 &&
+                   !out->ram_init.seed_specified) {
+            if (!x68k_ram_init_parse_seed(tok + seed_len, &out->ram_init.seed)) {
+                mcp_err(MCP_ERR_BADARG, "SEED= takes a 64-bit decimal or 0x-prefixed hex");
+                return 0;
+            }
+            out->ram_init.seed_specified = true;
+        } else {
+            mcp_err(MCP_ERR_BADARG, MCP_RESET_USAGE);
+            return 0;
+        }
+    }
+    if (out->ram_init.seed_specified &&
+        (!out->ram_specified || out->ram_init.mode != X68K_RAM_INIT_RANDOM)) {
+        mcp_err(MCP_ERR_BADARG, "SEED= requires RAM=RANDOM");
+        return 0;
+    }
+    return 1;
+}
+
+/* 初期化しなかったときは従来どおり OK だけを返す。 */
+static void mcp_reply_reset(const app_ram_init_result_t *result) {
+    if (result->mode == X68K_RAM_INIT_OFF) {
+        mcp_ok();
         return;
     }
-    if (force_fd0) {
-        app_reset_machine(bus);
+    char reply[128];
+    int n;
+    if (result->mode == X68K_RAM_INIT_RANDOM)
+        n = snprintf(reply, sizeof(reply),
+                     "OK RAM_INIT=random SEED=0x%016llX RANGE=" MCP_RESET_RANGE_TEXT
+                     " ALGO=" X68K_RAM_INIT_ALGO "\n",
+                     (unsigned long long)result->seed);
+    else
+        n = snprintf(reply, sizeof(reply), "OK RAM_INIT=%s RANGE=" MCP_RESET_RANGE_TEXT "\n",
+                     x68k_ram_init_mode_name(result->mode));
+    mcp_reply(reply, (size_t)n);
+}
+
+/* RESET [FD0] [RAM=OFF|ZERO|RANDOM] [SEED=<n>]: FD0 で実機の「OPT.1を押しながら
+ * リセット」相当。RAM= はそのリセットだけメインRAMの初期化を指定する（省略時は起動時設定）。 */
+static void mcp_cmd_reset(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
+    (void)ctx;
+    mcp_reset_args_t parsed;
+    if (!mcp_parse_reset_args(args, &parsed))
+        return;
+    const x68k_ram_init_t *ram_init = parsed.ram_specified ? &parsed.ram_init : NULL;
+    app_ram_init_result_t result;
+    if (parsed.force_fd0) {
+        app_reset_machine_ram(bus, ram_init, &result);
         app_force_fd0_boot_begin(bus);
     } else {
         app_force_fd0_boot_cancel(bus);
-        app_reset_machine(bus);
+        app_reset_machine_ram(bus, ram_init, &result);
     }
-    mcp_ok();
+    mcp_reply_reset(&result);
 }
 
 static void mcp_cmd_interrupt(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
@@ -809,6 +885,11 @@ static const char *mcp_mmu_model_name(mc68k_model_t model) {
 /* CONFIG GET <KEY>: 起動時設定の読み取り専用の問い合わせ。MCPサーバ（別プロセス）が
  * .cfg を読まずに設定値を知るための窓口。対応するキーだけを返す。 */
 #define MCP_CONFIG_KEY_TEXT_AUTO_PROBE "TEXT_AUTO_PROBE"
+#define MCP_CONFIG_KEY_RAM_INIT        "RAM_INIT"
+#define MCP_CONFIG_KEY_RAM_SEED        "RAM_SEED"
+#define MCP_CONFIG_USAGE                                                      \
+    "CONFIG GET <" MCP_CONFIG_KEY_TEXT_AUTO_PROBE "|" MCP_CONFIG_KEY_RAM_INIT \
+    "|" MCP_CONFIG_KEY_RAM_SEED ">"
 
 static void mcp_cmd_config_get(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
@@ -816,15 +897,25 @@ static void mcp_cmd_config_get(x68k_bus_t *bus, mcp_context_t *ctx, const char *
     char key[32];
     args = mcp_next_token(args, key, sizeof(key));
     if (!key[0] || args[0]) {
-        mcp_err(MCP_ERR_BADARG, "CONFIG GET <" MCP_CONFIG_KEY_TEXT_AUTO_PROBE ">");
+        mcp_err(MCP_ERR_BADARG, MCP_CONFIG_USAGE);
         return;
     }
-    if (strcmp(key, MCP_CONFIG_KEY_TEXT_AUTO_PROBE) != 0) {
+    char reply[64];
+    int n;
+    if (strcmp(key, MCP_CONFIG_KEY_TEXT_AUTO_PROBE) == 0)
+        n = snprintf(reply, sizeof(reply), "OK %s=%d\n", key, s_app.text_auto_probe ? 1 : 0);
+    else if (strcmp(key, MCP_CONFIG_KEY_RAM_INIT) == 0)
+        n = snprintf(reply, sizeof(reply), "OK %s=%s\n", key,
+                     x68k_ram_init_mode_name(s_app.ram_init.mode));
+    else if (strcmp(key, MCP_CONFIG_KEY_RAM_SEED) == 0 && s_app.ram_init.seed_specified)
+        n = snprintf(reply, sizeof(reply), "OK %s=0x%016llX\n", key,
+                     (unsigned long long)s_app.ram_init.seed);
+    else if (strcmp(key, MCP_CONFIG_KEY_RAM_SEED) == 0)
+        n = snprintf(reply, sizeof(reply), "OK %s=auto\n", key); /* 未指定（毎回自動生成） */
+    else {
         mcp_err(MCP_ERR_BADARG, "unknown config key");
         return;
     }
-    char reply[48];
-    int n = snprintf(reply, sizeof(reply), "OK %s=%d\n", key, s_app.text_auto_probe ? 1 : 0);
     mcp_reply(reply, (size_t)n);
 }
 

@@ -32,6 +32,98 @@ static int files_identical(const char *path_a, const char *path_b) {
     return same;
 }
 
+static void write_text_file(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    assert(f);
+    fputs(text, f);
+    fclose(f);
+}
+
+/* ram_init / ram_seed（Issue #12）。既定 off、CLI ＞ 設定ファイル、不正値と
+ * random 以外でのシード指定はエラー。 */
+static void test_ram_init_config(void) {
+    x68k_config_t cfg;
+    x68k_cli_options_t opt = {1, 0, 0, 0, 1, 1};
+    x68k_config_error_t err;
+
+    char *none_argv[] = {"x68000", "-no-config"};
+    assert(load_config(2, none_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.mode == X68K_RAM_INIT_OFF && !cfg.ram_init.seed_specified);
+
+    char *zero_argv[] = {"x68000", "-no-config", "-ram-init", "zero"};
+    assert(load_config(4, zero_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.mode == X68K_RAM_INIT_ZERO && !cfg.ram_init.seed_specified);
+
+    char *dec_argv[] = {"x68000", "-no-config", "-ram-init", "random", "-ram-seed", "12345"};
+    assert(load_config(6, dec_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.mode == X68K_RAM_INIT_RANDOM && cfg.ram_init.seed_specified &&
+           cfg.ram_init.seed == 12345u);
+    char *hex_argv[] = {"x68000",    "-no-config", "-ram-seed", "0xFFFFFFFFFFFFFFFF",
+                        "-ram-init", "random"};
+    assert(load_config(6, hex_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.seed == UINT64_MAX);
+
+    /* 設定ファイルで有効にしても、CLI の -ram-init off で無効化できる（シードも捨てる）。 */
+    write_text_file("ram_init_config_test.cfg", "ram_init = random\nram_seed = 0x10\n");
+    char *file_argv[] = {"x68000", "-config", "ram_init_config_test.cfg"};
+    assert(load_config(3, file_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.mode == X68K_RAM_INIT_RANDOM && cfg.ram_init.seed == 0x10u);
+    char *file_off_argv[] = {"x68000", "-config", "ram_init_config_test.cfg", "-ram-init",
+                             "off"};
+    assert(load_config(5, file_off_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.mode == X68K_RAM_INIT_OFF && !cfg.ram_init.seed_specified);
+    /* CLI がシードだけ指定したら、設定ファイルの random を使う。 */
+    char *file_seed_argv[] = {"x68000", "-config", "ram_init_config_test.cfg", "-ram-seed",
+                              "7"};
+    assert(load_config(5, file_seed_argv, &cfg, &opt) == 0);
+    assert(cfg.ram_init.mode == X68K_RAM_INIT_RANDOM && cfg.ram_init.seed == 7u);
+    assert(remove("ram_init_config_test.cfg") == 0);
+
+    static const struct {
+        const char *flag, *value;
+        x68k_config_error_code_t code;
+    } bad_cases[] = {
+        {"-ram-init", "ones", X68K_CONFIG_ERROR_RAM_INIT},
+        {"-ram-init", "", X68K_CONFIG_ERROR_RAM_INIT},
+        {"-ram-seed", "abc", X68K_CONFIG_ERROR_RAM_SEED},
+        {"-ram-seed", "-1", X68K_CONFIG_ERROR_RAM_SEED},
+        {"-ram-seed", " 1", X68K_CONFIG_ERROR_RAM_SEED},
+        {"-ram-seed", "0x", X68K_CONFIG_ERROR_RAM_SEED},
+        {"-ram-seed", "0x1G", X68K_CONFIG_ERROR_RAM_SEED},
+        {"-ram-seed", "18446744073709551616", X68K_CONFIG_ERROR_RAM_SEED},
+        {"-ram-seed", "0x10000000000000000", X68K_CONFIG_ERROR_RAM_SEED},
+    };
+    for (unsigned i = 0; i < sizeof(bad_cases) / sizeof(bad_cases[0]); i++) {
+        char *bargv[] = {"x68000",
+                         "-no-config",
+                         "-ram-init",
+                         "random",
+                         (char *)bad_cases[i].flag,
+                         (char *)bad_cases[i].value};
+        assert(x68k_config_load_from_args(6, bargv, &cfg, &opt, &err) != 0);
+        assert(err.code == bad_cases[i].code);
+    }
+    char *missing_argv[] = {"x68000", "-no-config", "-ram-init"};
+    assert(x68k_config_load_from_args(3, missing_argv, &cfg, &opt, &err) != 0);
+    assert(err.code == X68K_CONFIG_ERROR_RAM_INIT);
+
+    /* random 以外でのシード指定は、黙って無視せずエラーにする。 */
+    char *seed_off_argv[] = {"x68000", "-no-config", "-ram-seed", "1"};
+    assert(x68k_config_load_from_args(4, seed_off_argv, &cfg, &opt, &err) != 0);
+    assert(err.code == X68K_CONFIG_ERROR_RAM_SEED_MODE && strcmp(err.value, "off") == 0);
+    char *seed_zero_argv[] = {"x68000", "-no-config", "-ram-init", "zero", "-ram-seed", "1"};
+    assert(x68k_config_load_from_args(6, seed_zero_argv, &cfg, &opt, &err) != 0);
+    assert(err.code == X68K_CONFIG_ERROR_RAM_SEED_MODE && strcmp(err.value, "zero") == 0);
+    write_text_file("ram_init_bad_config_test.cfg", "ram_init = zero\nram_seed = 1\n");
+    char *bad_file_argv[] = {"x68000", "-config", "ram_init_bad_config_test.cfg"};
+    assert(x68k_config_load_from_args(3, bad_file_argv, &cfg, &opt, &err) != 0);
+    assert(err.code == X68K_CONFIG_ERROR_RAM_SEED_MODE);
+    char msg[256];
+    x68k_config_format_error(&err, msg, sizeof(msg));
+    assert(strstr(msg, "ram_init = zero") != NULL);
+    assert(remove("ram_init_bad_config_test.cfg") == 0);
+}
+
 int main(void) {
     char *argv[] = {"x68000",
                     "-no-config",
@@ -623,6 +715,7 @@ int main(void) {
         assert(remove("cfgsearch_cfg_kb2.cfg") == 0);
         x68k_config_set_search_dirs(NULL, NULL, NULL);
     }
+    test_ram_init_config();
     puts("config_test: OK");
     return 0;
 }

@@ -80,7 +80,7 @@ class WireClientTest(unittest.TestCase):
 
     def test_single_request_and_body(self):
         client, factory = self.client([
-            [frame("T1 OK PROTO=5 BUILD=20261002 120000")],
+            [frame("T1 OK PROTO=6 BUILD=20261002 120000")],
             [frame("T2 OK value" , b"\x00body")],
         ])
         response = client.send("MEM READ 10 4", body=b"payload")
@@ -90,7 +90,7 @@ class WireClientTest(unittest.TestCase):
 
     def test_pipeline_accepts_out_of_order_responses(self):
         client, factory = self.client([
-            [frame("T1 OK PROTO=5") + frame("T3 OK peek", b"peek") + frame("T2 OK first", b"one")],
+            [frame("T1 OK PROTO=6") + frame("T3 OK peek", b"peek") + frame("T2 OK first", b"one")],
         ])
         responses = client.pipeline([Request("REGS"), Request("MEM PEEK 1000 100")])
         self.assertEqual(responses["T2"].body, b"one")
@@ -104,9 +104,9 @@ class WireClientTest(unittest.TestCase):
 
     def test_pipeline_reuses_verified_protocol_and_rechecks_after_error(self):
         client, factory = self.client([
-            [frame("T1 OK PROTO=5") + frame("T2 OK")],
+            [frame("T1 OK PROTO=6") + frame("T2 OK")],
             [frame("T3 OK")],
-            [frame("T4 OK PROTO=5") + frame("T5 OK")],
+            [frame("T4 OK PROTO=6") + frame("T5 OK")],
         ])
         self.assertEqual(client.pipeline([Request("REGS")])["T2"].status, "OK")
         self.assertEqual(client.pipeline([Request("REGS")])["T3"].status, "OK")
@@ -114,8 +114,8 @@ class WireClientTest(unittest.TestCase):
 
         # 応答EOFはキャッシュを破棄する。次の更新は同一接続でHELLOから再開する。
         failing, failing_factory = self.client([
-            [frame("T1 OK PROTO=5") + b"\x00\x00"],
-            [frame("T3 OK PROTO=5") + frame("T4 OK")],
+            [frame("T1 OK PROTO=6") + b"\x00\x00"],
+            [frame("T3 OK PROTO=6") + frame("T4 OK")],
         ])
         with self.assertRaises(WireEOFError):
             failing.pipeline([Request("REGS")])
@@ -124,8 +124,8 @@ class WireClientTest(unittest.TestCase):
 
     def test_pipeline_timeout_is_typed_and_rechecks_protocol(self):
         client, factory = self.client([
-            [frame("T1 OK PROTO=5"), socket.timeout("busy")],
-            [frame("T3 OK PROTO=5") + frame("T4 OK")],
+            [frame("T1 OK PROTO=6"), socket.timeout("busy")],
+            [frame("T3 OK PROTO=6") + frame("T4 OK")],
         ])
         with self.assertRaises(WireTimeoutError):
             client.pipeline([Request("REGS")], timeout=0.5)
@@ -134,16 +134,16 @@ class WireClientTest(unittest.TestCase):
 
     def test_pipeline_socket_error_is_a_typed_connection_error(self):
         client, _ = self.client([
-            [frame("T1 OK PROTO=5"), ConnectionResetError("reset")],
+            [frame("T1 OK PROTO=6"), ConnectionResetError("reset")],
         ])
         with self.assertRaises(WireConnectionError):
             client.pipeline([Request("REGS")])
 
     def test_eof_during_prefix_or_body_invalidates_protocol_cache(self):
         client, factory = self.client([
-            [frame("T1 OK PROTO=5")],
+            [frame("T1 OK PROTO=6")],
             [b"\x00\x00"],
-            [frame("T3 OK PROTO=5")],
+            [frame("T3 OK PROTO=6")],
             [struct.pack(">I", 8), b"T4 OK\n"],
         ])
         with self.assertRaises(WireEOFError):
@@ -154,9 +154,9 @@ class WireClientTest(unittest.TestCase):
 
     def test_timeout_invalidates_protocol_cache(self):
         client, factory = self.client([
-            [frame("T1 OK PROTO=5")],
+            [frame("T1 OK PROTO=6")],
             [socket.timeout("busy")],
-            [frame("T3 OK PROTO=5")],
+            [frame("T3 OK PROTO=6")],
             [frame("T4 OK")],
         ])
         with self.assertRaises(TimeoutError):
@@ -218,12 +218,12 @@ class WireClientTest(unittest.TestCase):
         ]
         for response in cases:
             with self.subTest(response=response):
-                client, _ = self.client([[frame("T1 OK PROTO=5")], [response]])
+                client, _ = self.client([[frame("T1 OK PROTO=6")], [response]])
                 with self.assertRaises(WireProtocolError):
                     client.send("REGS")
 
         client, _ = self.client([
-            [frame("T1 OK PROTO=5") + frame("T2 OK") + frame("T2 duplicate")],
+            [frame("T1 OK PROTO=6") + frame("T2 OK") + frame("T2 duplicate")],
         ])
         with self.assertRaises(WireProtocolError):
             client.pipeline([Request("REGS"), Request("BP LIST")])

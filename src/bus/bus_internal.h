@@ -228,7 +228,7 @@ typedef struct {
  * = GVRAM直前まで）搭載可能なため、その最大値ぶん確保しておき、実際に
  * 「搭載済み」とみなす範囲は ram_limit() が SRAM $ED0008（SWITCH.X MEMORY、
  * 「C compiler PRO-68K ver2.0 プログラマーズマニュアル」付録）を見て動的に決める。 */
-#define RAM_BUF_SIZE 0xC00000u
+#define RAM_BUF_SIZE X68K_MAIN_RAM_SIZE
 
 /* IOI (I/O Interrupt Controller) 定数 — XEiJ IOInterrupt.java 準拠 */
 #define IOI_FDC_SIGNAL  0x80u /* デバイス割り込み信号ビット (status reg 上位4bit) */

@@ -251,6 +251,7 @@ add_executable(ix68k
     src/app/config.c
     src/app/fpu_config.c
     src/app/keyboard_config.c
+    src/app/ram_init.c
     src/app/rom_check.c
     src/app/runtime.c
     src/app/checkpoint.c
@@ -463,12 +464,21 @@ add_executable(config_test
     tests/config_test.c
     src/app/config.c
     src/app/keyboard_config.c
+    src/app/ram_init.c
 )
 target_include_directories(config_test PRIVATE src include)
 target_compile_definitions(config_test PRIVATE
     IX68K_CFG_EXAMPLE_PATH="${CMAKE_CURRENT_SOURCE_DIR}/profiles/ix68k.cfg.example")
 target_link_libraries(config_test PRIVATE mc68000)
 add_test(NAME config_test COMMAND config_test)
+
+# メインRAMの初期化（-ram-init / MCP RESET RAM=）。SplitMix64 の出力列と書き込み順。
+add_executable(ram_init_test
+    tests/ram_init_test.c
+    src/app/ram_init.c
+)
+target_include_directories(ram_init_test PRIVATE src include)
+add_test(NAME ram_init_test COMMAND ram_init_test)
 
 # IPLROM 起動前検証（誤った ROM / series / CPU の組合せ）。
 add_executable(rom_check_test
@@ -1546,6 +1556,7 @@ add_test(NAME debugger_test COMMAND debugger_test)
 add_executable(mcp_commands_test
     tests/mcp_commands_test.c
     src/app/checkpoint.c
+    src/app/ram_init.c
     src/mcp/commands.c
     src/mcp/text_event.c
     src/mcp/text_probe.c
@@ -1592,6 +1603,7 @@ if(NOT WIN32)
         src/mcp/port.c
         src/mcp/commands.c
         src/app/checkpoint.c
+        src/app/ram_init.c
         src/mcp/text_event.c
         src/mcp/text_probe.c
         src/mcp/debugger.c

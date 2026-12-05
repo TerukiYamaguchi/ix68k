@@ -80,7 +80,7 @@ STATE_NAMES = {
 
 
 # エミュレータ側 MCP_PROTO_VERSION（src/mcp/commands.c）と一致必須。
-_PROTO_EXPECTED = 5
+_PROTO_EXPECTED = 6
 _clients = {}
 
 

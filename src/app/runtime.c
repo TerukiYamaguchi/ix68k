@@ -8,6 +8,16 @@
 #include "platform/platform.h"
 #include "render/renderer.h"
 
+#include <stdio.h>
+#include <time.h>
+#ifdef _WIN32
+#include <process.h>
+#define app_getpid _getpid
+#else
+#include <unistd.h>
+#define app_getpid getpid
+#endif
+
 /* FD0 強制起動中だけ、ROM が読む $ED0018 を一時的に $0000 に置き換える。
  * OPT.1 のキー入力そのものを再現するのではなく、ROM のブートデバイス判定が
  * 1回だけ読む値を置換する方式である。復元は時間やフレーム数ではなく、バス層が
@@ -75,7 +85,69 @@ int app_type_pending(void) {
     return s_type_idx < s_type_len;
 }
 
+/* RAM 初期化のログに出す範囲（X68K_MAIN_RAM_SIZE 全体）。 */
+#define RAM_INIT_RANGE_TEXT "$000000-$BFFFFF"
+
+/* シード省略時の自動生成。同じ秒・同じプロセスで続けてリセットしても違う値になるよう、
+ * 単調時計と呼び出し回数も混ぜる。 */
+static uint64_t ram_init_auto_seed(void) {
+    static uint64_t s_calls;
+    uint64_t entropy = (uint64_t)time(NULL);
+    entropy ^= (uint64_t)app_getpid() << 32;
+    entropy ^= x68k_ram_init_make_seed(pal_get_ticks_us());
+    entropy ^= x68k_ram_init_make_seed(++s_calls);
+    return x68k_ram_init_make_seed(entropy);
+}
+
+/* ram_init に従ってメインRAMを埋め、実際に使ったモードとシードを返す。 */
+static app_ram_init_result_t ram_init_apply(x68k_bus_t *bus, const x68k_ram_init_t *ram_init) {
+    app_ram_init_result_t result = {.mode = ram_init->mode, .seed = 0};
+    if (ram_init->mode == X68K_RAM_INIT_RANDOM)
+        result.seed = ram_init->seed_specified ? ram_init->seed : ram_init_auto_seed();
+    x68k_ram_init_fill(x68k_bus_main_ram(bus), X68K_MAIN_RAM_SIZE, result.mode, result.seed);
+    return result;
+}
+
+/* 初期化のログ。with_limit が真なら、その時点のメインメモリの搭載容量（SRAM $ED0008 の
+ * 設定値）も参考に出す。 */
+static void ram_init_log(const x68k_bus_t *bus, const app_ram_init_result_t *result,
+                         int with_limit) {
+    char seed_text[40] = "";
+    char tail[64] = "";
+    if (result->mode == X68K_RAM_INIT_OFF) {
+        pal_log("RAM init: mode=off\n");
+        return;
+    }
+    if (result->mode == X68K_RAM_INIT_RANDOM)
+        snprintf(seed_text, sizeof(seed_text), " seed=0x%016llX",
+                 (unsigned long long)result->seed);
+    if (with_limit)
+        snprintf(tail, sizeof(tail), " limit=$%06lX",
+                 (unsigned long)x68k_bus_main_ram_limit(bus));
+    pal_log("RAM init: mode=%s%s range=" RAM_INIT_RANGE_TEXT "%s%s\n",
+            x68k_ram_init_mode_name(result->mode), seed_text, tail,
+            result->mode == X68K_RAM_INIT_RANDOM ? " algo=" X68K_RAM_INIT_ALGO : "");
+}
+
+void app_ram_init_startup(x68k_bus_t *bus, const x68k_ram_init_t *ram_init) {
+    s_app.ram_init = *ram_init;
+    app_ram_init_result_t result = ram_init_apply(bus, ram_init);
+    /* SRAM を読み込む前なので搭載容量（limit）は出さない。 */
+    ram_init_log(bus, &result, 0);
+}
+
 void app_reset_machine(x68k_bus_t *bus) {
+    app_reset_machine_ram(bus, NULL, NULL);
+}
+
+void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
+                           app_ram_init_result_t *result) {
+    app_ram_init_result_t applied = ram_init_apply(bus, ram_init ? ram_init : &s_app.ram_init);
+    if (applied.mode != X68K_RAM_INIT_OFF)
+        ram_init_log(bus, &applied, 1);
+    if (result)
+        *result = applied;
+    /* 埋めた後に、リセットベクタ・ベクタ2〜63・RTEスタブ（$000000-$000103）を書き戻す。 */
     x68k_bus_reset_vectors(bus);
     x68k_bus_reset_peripheral(bus);
     /* 周辺（OPM/ADPCM）は止まってもSDLの出力キューに積んだ分は残るため、

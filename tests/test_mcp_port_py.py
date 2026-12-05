@@ -126,8 +126,8 @@ class TransportSelectionTest(unittest.TestCase):
             self.assertNotEqual(_server.HOST, "localhost")
 
     def test_clients_share_wire_module(self):
-        self.assertEqual(_server._wire.expected_proto, 5)
-        self.assertEqual(_hostfile._PROTO_EXPECTED, 5)
+        self.assertEqual(_server._wire.expected_proto, 6)
+        self.assertEqual(_hostfile._PROTO_EXPECTED, 6)
 
 
 if __name__ == "__main__":

@@ -69,3 +69,10 @@ resample_mode = linear
 # HIOCS.X / IOCS.X 常駐時のコンソール出力を、MCP が自動で採取する（既定 true）。
 # 起動オプション -text-auto-probe <true|false> でも指定できる（起動オプションが優先）。
 # text_auto_probe = true
+# 試験用: リセット・起動のたびにメインRAM（$000000-$BFFFFF）を埋める:
+# off（既定）| zero | random。
+# 有効にすると、RAMが残る実機のソフトリセットとは挙動が異なる。
+# 起動オプション -ram-init でも指定できる（起動オプションが優先）。
+# ram_init = off
+# random のシード（10進数か 0x 付き16進数）。省略するとリセットのたびに作り直す。
+# ram_seed = 0x0123456789ABCDEF

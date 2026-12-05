@@ -915,6 +915,16 @@ void x68k_bus_init_sram_defaults(x68k_bus_t *bus);
  */
 void x68k_bus_reset_vectors(x68k_bus_t *bus);
 
+/* メインメモリ（DRAM）のバッキング配列（$000000-$BFFFFF、12MB）。リセット・起動時にRAMを
+ * 埋める処理（app/ram_init.h）だけが使う。メインメモリの搭載容量（SRAM $ED0008 の設定値）
+ * によらず全体を返す。 */
+#define X68K_MAIN_RAM_SIZE 0xC00000u
+uint8_t *x68k_bus_main_ram(x68k_bus_t *bus);
+
+/* メインメモリ（DRAM）の搭載容量。SRAM $ED0008 の設定値から決まる「搭載済み」範囲の
+ * 上限アドレス+1（ログ用）。 */
+uint32_t x68k_bus_main_ram_limit(const x68k_bus_t *bus);
+
 /*
  * ベクタ24(スプリアス割り込み)を IPLROM 内の単独 rte 命令
  * ($0000FE006C)へ恒久的に固定する。x68k_cycle_catchup() から毎tick冪等に

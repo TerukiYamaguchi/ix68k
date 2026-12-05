@@ -48,8 +48,12 @@
 
 x68k_app_t s_app = {.native_w = 512, .native_h = 512};
 
-void app_reset_machine(x68k_bus_t *bus) {
+void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
+                           app_ram_init_result_t *result) {
     (void)bus;
+    (void)ram_init;
+    if (result)
+        *result = (app_ram_init_result_t){.mode = X68K_RAM_INIT_OFF, .seed = 0};
 }
 void app_force_fd0_boot_begin(x68k_bus_t *bus) {
     (void)bus;
@@ -197,7 +201,7 @@ static void assert_server_recovered(const char *tag) {
     assert(collect_frames(&c, r, 1) == 1);
     size_t taglen = strlen(tag);
     assert(strncmp(r[0].text, tag, taglen) == 0);
-    assert(strncmp(r[0].text + taglen, " OK PROTO=5 BUILD=", 18) == 0);
+    assert(strncmp(r[0].text + taglen, " OK PROTO=6 BUILD=", 18) == 0);
     assert_no_extra_reply(&c);
     client_close(&c);
 }
@@ -215,7 +219,7 @@ static void test_two_frames_each_get_one_reply(void) {
 
     reply_t r[2];
     assert(collect_frames(&c, r, 2) == 2);
-    assert(strncmp(r[0].text, "p1 OK PROTO=5 BUILD=", 20) == 0);
+    assert(strncmp(r[0].text, "p1 OK PROTO=6 BUILD=", 20) == 0);
     assert(strncmp(r[1].text, "p2 ERR UNKNOWN ", 15) == 0);
     assert_no_extra_reply(&c);
     client_close(&c);
@@ -241,7 +245,7 @@ static void test_frame_split_across_ticks(void) {
         }
         send_all(&c, frame + splits[k], len - splits[k]);
         assert(collect_frames(&c, r, 1) == 1);
-        assert(strncmp(r[0].text, "s1 OK PROTO=5 BUILD=", 20) == 0);
+        assert(strncmp(r[0].text, "s1 OK PROTO=6 BUILD=", 20) == 0);
         assert_no_extra_reply(&c);
         client_close(&c);
     }
@@ -281,7 +285,7 @@ static void test_disconnect_between_replies_then_reconnect(void) {
     send_all(&c, buf, len);
     reply_t r[1];
     assert(collect_frames(&c, r, 1) == 1);
-    assert(strncmp(r[0].text, "b1 OK PROTO=5 BUILD=", 20) == 0);
+    assert(strncmp(r[0].text, "b1 OK PROTO=6 BUILD=", 20) == 0);
     client_close(&c);
     assert_server_recovered("r3");
 }

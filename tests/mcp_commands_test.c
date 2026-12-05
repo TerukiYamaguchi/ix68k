@@ -34,9 +34,26 @@ x68k_app_t s_app = {.native_w = 512, .native_h = 512};
 
 static int s_reset_calls, s_fd0_begin_calls, s_fd0_cancel_calls;
 
-void app_reset_machine(x68k_bus_t *bus) {
+/* RESET が渡した RAM 初期化の指定（NULL＝起動時設定）。 */
+#define TEST_AUTO_SEED 0x0123456789ABCDEFull
+static int s_reset_ram_given;
+static x68k_ram_init_t s_reset_ram;
+
+/* 実装（app/runtime.c）と同じく、指定が無ければ起動時設定（s_app.ram_init）に従い、
+ * シード省略の random には自動生成したシード（ここでは固定値）を返す。RAM は埋めない。 */
+void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
+                           app_ram_init_result_t *result) {
     (void)bus;
     s_reset_calls++;
+    s_reset_ram_given = ram_init != NULL;
+    const x68k_ram_init_t *effective = ram_init ? ram_init : &s_app.ram_init;
+    s_reset_ram = *effective;
+    if (result) {
+        result->mode = effective->mode;
+        result->seed = effective->mode != X68K_RAM_INIT_RANDOM ? 0
+                       : effective->seed_specified             ? effective->seed
+                                                               : TEST_AUTO_SEED;
+    }
 }
 void app_force_fd0_boot_begin(x68k_bus_t *bus) {
     (void)bus;
@@ -205,7 +222,7 @@ static void test_dispatch(void) {
 
     /* HELLO はプロトコル版を返す。クライアントはこれで版ずれを検出する。 */
     run("HELLO");
-    assert(strncmp(s_reply, "OK PROTO=5 BUILD=", 17) == 0);
+    assert(strncmp(s_reply, "OK PROTO=6 BUILD=", 17) == 0);
 
     /* グループ＋アクションのテーブル駆動ディスパッチ。 */
     assert(strcmp(run("DIAG IOCS ON"), "OK\n") == 0);
@@ -993,6 +1010,87 @@ static void test_async_wait(void) {
     printf("test_async_wait: OK\n");
 }
 
+/* ---- RESET の RAM 初期化・CONFIG GET（Issue #12） ---------------------- */
+
+static void assert_reply(const char *line, const char *expected) {
+    const char *got = run(line);
+    if (strcmp(got, expected) != 0) {
+        fprintf(stderr, "%s: got [%s] expected [%s]\n", line, got, expected);
+        assert(0);
+    }
+}
+
+static void test_reset_ram_init(void) {
+    const x68k_ram_init_t saved = s_app.ram_init;
+
+    /* 起動時設定 off で RAM= 省略: 従来どおり OK だけ。 */
+    s_app.ram_init = (x68k_ram_init_t){.mode = X68K_RAM_INIT_OFF};
+    assert_reply("RESET", "OK\n");
+    assert(!s_reset_ram_given);
+
+    /* 個別指定。順不同で、FD0 と併用できる。 */
+    assert_reply("RESET RAM=ZERO", "OK RAM_INIT=zero RANGE=000000-BFFFFF\n");
+    assert(s_reset_ram_given && s_reset_ram.mode == X68K_RAM_INIT_ZERO);
+    int begins = s_fd0_begin_calls;
+    assert_reply("RESET RAM=zero FD0", "OK RAM_INIT=zero RANGE=000000-BFFFFF\n");
+    assert(s_fd0_begin_calls == begins + 1);
+    assert_reply("RESET RAM=RANDOM SEED=0x10",
+                 "OK RAM_INIT=random SEED=0x0000000000000010 RANGE=000000-BFFFFF "
+                 "ALGO=splitmix64/1\n");
+    assert(s_reset_ram.seed_specified && s_reset_ram.seed == 0x10u);
+    assert_reply("RESET SEED=16 RAM=RANDOM",
+                 "OK RAM_INIT=random SEED=0x0000000000000010 RANGE=000000-BFFFFF "
+                 "ALGO=splitmix64/1\n");
+    assert_reply("RESET RAM=RANDOM",
+                 "OK RAM_INIT=random SEED=0x0123456789ABCDEF RANGE=000000-BFFFFF "
+                 "ALGO=splitmix64/1\n");
+    assert(!s_reset_ram.seed_specified);
+
+    /* 起動時設定 zero: RAM= 省略でも埋め、RAM=OFF ならそのリセットだけ埋めない。 */
+    s_app.ram_init = (x68k_ram_init_t){.mode = X68K_RAM_INIT_ZERO};
+    assert_reply("RESET", "OK RAM_INIT=zero RANGE=000000-BFFFFF\n");
+    assert(!s_reset_ram_given);
+    assert_reply("RESET RAM=OFF", "OK\n");
+    assert(s_reset_ram_given && s_reset_ram.mode == X68K_RAM_INIT_OFF);
+
+    /* 不正な指定はリセットせずにエラー。 */
+    static const char *const bad[] = {
+        "RESET RAM=ONES",
+        "RESET RAM=",
+        "RESET SEED=1",
+        "RESET RAM=ZERO SEED=1",
+        "RESET RAM=OFF SEED=1",
+        "RESET RAM=RANDOM SEED=abc",
+        "RESET RAM=RANDOM SEED=-1",
+        "RESET RAM=RANDOM SEED=0x10000000000000000",
+        "RESET RAM=ZERO RAM=ZERO",
+        "RESET FD0 FD0",
+        "RESET BOGUS",
+        "RESET RAM=RANDOM SEED=0x1 SEED=0x1",
+    };
+    for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+        int resets = s_reset_calls;
+        if (strncmp(run(bad[i]), "ERR BADARG", 10) != 0) {
+            fprintf(stderr, "%s: got [%s]\n", bad[i], s_reply);
+            assert(0);
+        }
+        assert(s_reset_calls == resets);
+    }
+
+    /* CONFIG GET で起動時設定を照会できる。 */
+    s_app.ram_init = (x68k_ram_init_t){.mode = X68K_RAM_INIT_OFF};
+    assert_reply("CONFIG GET RAM_INIT", "OK RAM_INIT=off\n");
+    assert_reply("CONFIG GET RAM_SEED", "OK RAM_SEED=auto\n");
+    s_app.ram_init = (x68k_ram_init_t){
+        .mode = X68K_RAM_INIT_RANDOM, .seed_specified = true, .seed = 0xFEDCBA9876543210ull};
+    assert_reply("CONFIG GET RAM_INIT", "OK RAM_INIT=random\n");
+    assert_reply("CONFIG GET RAM_SEED", "OK RAM_SEED=0xFEDCBA9876543210\n");
+    assert(strncmp(run("CONFIG GET RAM_BOGUS"), "ERR BADARG", 10) == 0);
+
+    s_app.ram_init = saved;
+    printf("test_reset_ram_init: OK\n");
+}
+
 int main(void) {
     setup();
     test_dispatch();
@@ -1010,6 +1108,7 @@ int main(void) {
     test_stopinfo_v4_fields();
     test_snapshot_commands();
     test_async_wait();
+    test_reset_ram_init();
     printf("mcp_commands_test: 全テストOK\n");
     return 0;
 }

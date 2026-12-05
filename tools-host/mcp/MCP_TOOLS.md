@@ -534,12 +534,20 @@ wait_for(
 
 ---
 
-### `reset(force_fd0=False)`
+### `reset(force_fd0=False, ram_init=None, ram_seed=None)`
 
 エミュレータをソフトリセットする（SRAM は保持）。
 
 - `force_fd0`: `True`なら実機のOPT.1キーを押しながらリセットする操作に相当し、
   FD0からの起動を強制します。既定は`False`。
+- `ram_init`（試験用）: そのリセットでメインRAM（`$000000-$BFFFFF`）を埋めます。`"off"`（埋めない）・
+  `"zero"`・`"random"`。省略時はエミュレータの起動時設定（`-ram-init` / `ram_init`。既定 `off`）に従います。
+  埋めると、リセット前に `write_memory` で書いた値も消えます（`$1000` 以上。`$0-$FFF` は IPLROM が初期化）。
+- `ram_seed`: `random` のシード（0〜2**64-1）。`ram_init="random"` のときだけ指定できます。省略すると毎回
+  新しいシードを作り、返り値に `SEED=0x...` として出します。その値を渡せば同じ内容を再現できます。
+
+起動時に `-ram-init zero` を付けておけば、引数なしの `reset()` のたびにゼロで埋まります。詳細は
+`docs/ix68k-internals/boot.md` の「メインRAMの初期化（試験用）」を参照。
 
 Human68k が再起動します。
 
@@ -761,7 +769,7 @@ write_memory(0xED0018, [0xA0, 0x00])
 
 ### バージョン交渉
 
-接続したクライアントは最初に `HELLO` を送り、`OK PROTO=<n> BUILD=<日付> <時刻>` の `PROTO` が自分の期待値と一致することを確認します。**一致しないまま使うと全コマンドが `ERR UNKNOWN` になり、「エミュレータのビルドが古い」ことに気付けません。** 現在のプロトコル版は **5**（`src/mcp/commands.c` の `MCP_PROTO_VERSION`）。ワイヤ書式・グループ名・応答書式を互換性なく変えたら上げること。
+接続したクライアントは最初に `HELLO` を送り、`OK PROTO=<n> BUILD=<日付> <時刻>` の `PROTO` が自分の期待値と一致することを確認します。**一致しないまま使うと全コマンドが `ERR UNKNOWN` になり、「エミュレータのビルドが古い」ことに気付けません。** 現在のプロトコル版は **6**（`src/mcp/commands.c` の `MCP_PROTO_VERSION`）。ワイヤ書式・グループ名・応答書式を互換性なく変えたら上げること。
 
 v2以前（改行区切りテキスト、base64、tagなし）のクライアントは、この長さプレフィックス化と互換性がありません。旧クライアントが送る最初の数バイトは長さとして誤読され、サーバ側でフレーム長異常として即座に接続が切られます。
 
@@ -778,7 +786,7 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | コマンド | 応答 |
 |---------|------|
 | `HELLO` | `OK PROTO=<n> BUILD=<date> <time>` |
-| `RESET [FD0]` | `OK`（`FD0` でOPT.1相当の強制FD0起動） |
+| `RESET [FD0] [RAM=<OFF\|ZERO\|RANDOM>] [SEED=<n>]` | 埋めなかったときは `OK`。埋めたときは `OK RAM_INIT=zero RANGE=000000-BFFFFF`、`OK RAM_INIT=random SEED=0x<16桁> RANGE=000000-BFFFFF ALGO=splitmix64/1`。`FD0` でOPT.1相当の強制FD0起動。`RAM=` はそのリセットだけメインRAMの初期化を指定し、省略時は起動時設定（`ram_init`）に従う。`SEED=` は10進数か `0x` 付き16進数で、`RAM=RANDOM` と組でだけ指定できる。トークンは順不同。重複・未知のトークン・不正な値は `ERR BADARG` |
 | `INTERRUPT` | `OK` |
 | `POWER <OFF\|ON>` | `OK`（前面電源スイッチ操作） |
 | `WHITEBAND <ON\|OFF\|CONT>` | `OK`（`CONT` は白帯停止からの再開） |
@@ -793,7 +801,7 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `TEXT PROBE STATUS` | `OK COUNT=<n> ENABLED=<0\|1> COND_MISS=<n> COND_ERR=<n>`。`COND_MISS` は `IF=` が偽だった回数、`COND_ERR` は `IF=` の値を読めなかった回数（`ENABLE` のたびに 0 へ戻る） |
 | `MEM WRITE <addr>` + 本文（書き込むバイト列、最大256） | `OK` / `ERR BADARG` |
 | `REGS` | `OK D0=... PC=... SR=...` |
-| `CONFIG GET TEXT_AUTO_PROBE` | `OK TEXT_AUTO_PROBE=<0\|1>`（起動時設定 `text_auto_probe` の読み取り専用の問い合わせ。他のキーは `ERR BADARG`） |
+| `CONFIG GET <TEXT_AUTO_PROBE\|RAM_INIT\|RAM_SEED>` | `OK TEXT_AUTO_PROBE=<0\|1>`、`OK RAM_INIT=<off\|zero\|random>`、`OK RAM_SEED=<0x<16桁>\|auto>`（起動時設定 `text_auto_probe`・`ram_init`・`ram_seed` の読み取り専用の問い合わせ。`auto` はシード未指定で毎回自動生成。他のキーは `ERR BADARG`） |
 | `MMU GET` | `OK MODEL=<68030\|68EC030> TC=... CRP=...(64bit) SRP=...(64bit) TT0=... TT1=... MMUSR=...`（68EC030はTT0/TT1/MMUSRをAC0/AC1/ACUSRの名前で返し、TC/CRP/SRPは出さない）。68000/68010/68020は`OK MODEL=<model> MMU=UNSUPPORTED` |
 | `DISASM <addr> [count]` | `OK` + 本文（テキストブロック。非侵襲） |
 | `BP ADD <addr> [cond]` | `OK <id>` / `ERR FULL` / `ERR BADARG` |

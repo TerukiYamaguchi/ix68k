@@ -520,6 +520,9 @@ int main(int argc, char *argv[]) {
         return 1;
     }
     s_app.bus = bus;
+    /* 試験用のメインRAM初期化（-ram-init）。ROM の読み込みがリセットベクタとスタブを
+     * 書くので、その前に埋める。 */
+    app_ram_init_startup(bus, &cfg.ram_init);
     s_app.boot_time_us = x68k_bus_guest_mono_us(bus);
     x68k_bus_set_cpu_hz(bus, s_cpu_clock_hz);
     if (s_cpu_clock_hz != 10000000u)

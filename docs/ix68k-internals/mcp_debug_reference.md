@@ -20,7 +20,7 @@
 | `get_mmu_regs` | PMMU/access-controlレジスタ(TC/CRP/SRP/TT0/TT1/MMUSR)を取得。68000/68010/68020は非搭載 |
 | `send_interrupt` | NMI（レベル7割り込み）を発生させ実行中プログラムを中断 |
 | `whiteband` | 白帯検出による停止の管理（`action="on"/"off"/"continue"`。停止は `STOP=WHITEBAND` として `debug_control` からも見え、そちらの `continue` でも再開できる） |
-| `reset` | エミュレータをソフトリセット（SRAM は保持）。`force_fd0=True`でOPT.1押下相当（FD0起動を強制） |
+| `reset` | エミュレータをソフトリセット（SRAM は保持）。`force_fd0=True`でOPT.1押下相当（FD0起動を強制）。`ram_init="zero"/"random"`（`ram_seed`）でそのリセットだけメインRAMを埋める（試験用。省略時は起動時設定 `-ram-init`、`boot.md` を参照） |
 | `power_switch` | 前面電源スイッチ操作（`on=False`でOFF→IPLROMの電源断処理でix68kが終了。COMMAND.Xプロンプトで実施） |
 | `mouse_move` | マウスを相対移動（SCC ch B 経由） |
 | `mouse_click` | マウスボタンをクリック |
