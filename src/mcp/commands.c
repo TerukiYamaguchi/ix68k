@@ -12,6 +12,7 @@
 #include "mcp/text_probe.h"
 #include "peripheral/mfp.h"
 #include "platform/platform.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -107,6 +108,24 @@ static const char *mcp_next_token(const char *args, char *out, size_t outsz) {
     while (*args && *args != ' ') {
         if (n + 1 < outsz)
             out[n++] = *args;
+        args++;
+    }
+    out[n] = '\0';
+    while (*args == ' ')
+        args++;
+    return args;
+}
+
+/* mcp_next_token の厳密版: 受け皿に収まらないトークンは *ok を 0 にする（切り詰めたまま使わせない）。 */
+static const char *mcp_next_token_strict(const char *args, char *out, size_t outsz, int *ok) {
+    while (*args == ' ')
+        args++;
+    size_t n = 0;
+    while (*args && *args != ' ') {
+        if (n + 1 < outsz)
+            out[n++] = *args;
+        else
+            *ok = 0;
         args++;
     }
     out[n] = '\0';
@@ -1042,6 +1061,68 @@ static int mcp_parse_probe_value(const char *text, mcp_text_probe_def_t *def) {
     return -1;
 }
 
+/* LEN=/IF= 用のオペランド: Dn / An / S+hex（S- は認めない）。成功時 *p を進める。 */
+static int mcp_parse_probe_operand(const char **p, mcp_text_probe_operand_t *op) {
+    const char *text = *p;
+    if ((text[0] == 'D' || text[0] == 'A') && text[1] >= '0' && text[1] <= '7') {
+        op->source = text[0] == 'D' ? MCP_TEXT_PROBE_DREG : MCP_TEXT_PROBE_AREG;
+        op->index = (uint8_t)(text[1] - '0');
+        *p = text + 2;
+        return 0;
+    }
+    if (text[0] == 'S' && text[1] == '+' && isxdigit((unsigned char)text[2])) {
+        char *end;
+        unsigned long offset = strtoul(text + 2, &end, 16);
+        if (offset > INT32_MAX)
+            return -1;
+        op->source = MCP_TEXT_PROBE_STACK;
+        op->stack_offset = (int32_t)offset;
+        *p = end;
+        return 0;
+    }
+    return -1;
+}
+
+/* LEN=<operand>[-<operand>] */
+static int mcp_parse_probe_len(const char *text, mcp_text_probe_def_t *def) {
+    if (mcp_parse_probe_operand(&text, &def->len_a) != 0)
+        return -1;
+    def->has_len = 1;
+    if (*text == '-') {
+        text++;
+        if (mcp_parse_probe_operand(&text, &def->len_b) != 0)
+            return -1;
+        def->has_len_b = 1;
+    }
+    return *text == '\0' ? 0 : -1;
+}
+
+/* IF=[<operand>(+|-)<hex>]==<hex> */
+static int mcp_parse_probe_cond(const char *text, mcp_text_probe_def_t *def) {
+    if (*text++ != '[' || mcp_parse_probe_operand(&text, &def->cond_ptr) != 0)
+        return -1;
+    if (*text != '+' && *text != '-')
+        return -1;
+    int negative = *text++ == '-';
+    char *end;
+    if (!isxdigit((unsigned char)*text))
+        return -1;
+    unsigned long offset = strtoul(text, &end, 16);
+    if (offset > INT32_MAX || strncmp(end, "]==", 3) != 0)
+        return -1;
+    def->cond_offset = negative ? -(int32_t)offset : (int32_t)offset;
+    text = end + 3;
+    if (!isxdigit((unsigned char)*text))
+        return -1;
+    unsigned long value = strtoul(text, &end, 16);
+    if (*end != '\0' || value > UINT32_MAX)
+        return -1;
+    def->cond_value = (uint32_t)value;
+    def->has_cond = 1;
+    return 0;
+}
+
+#define MCP_PROBE_KEYWORD_MAX 64 /* LEN=/IF= の最長（IF=[S+7FFFFFFF+7FFFFFFF]==FFFFFFFF）に足りる長さ */
 #define MCP_PROBE_SPACE_SUPER \
     "SUPER" /* ADD の任意末尾トークン: スーパーバイザ実行中のヒットだけ採取 */
 
@@ -1055,9 +1136,11 @@ static void mcp_cmd_text_probe(x68k_bus_t *bus, mcp_context_t *ctx, const char *
             mcp_err(MCP_ERR_BADARG, "TEXT PROBE STATUS takes no arguments");
             return;
         }
-        char reply[64];
-        int n = snprintf(reply, sizeof(reply), "OK COUNT=%zu ENABLED=%d\n", s_text_probe_count,
-                         mcp_text_probe_is_enabled());
+        char reply[96];
+        uint32_t cond_miss, cond_err;
+        mcp_text_probe_cond_stats(&cond_miss, &cond_err);
+        int n = snprintf(reply, sizeof(reply), "OK COUNT=%zu ENABLED=%d COND_MISS=%u COND_ERR=%u\n",
+                         s_text_probe_count, mcp_text_probe_is_enabled(), cond_miss, cond_err);
         mcp_reply(reply, (size_t)n);
         return;
     }
@@ -1108,17 +1191,15 @@ static void mcp_cmd_text_probe(x68k_bus_t *bus, mcp_context_t *ctx, const char *
         mcp_err(MCP_ERR_FULL, "too many text probes");
         return;
     }
-    char pc_text[16], action[16], value[24], size_text[16], source[32], probe[32], encoding[16],
-        space[16], extra[2];
-    args = mcp_next_token(args, pc_text, sizeof(pc_text));
-    args = mcp_next_token(args, action, sizeof(action));
-    args = mcp_next_token(args, value, sizeof(value));
-    args = mcp_next_token(args, size_text, sizeof(size_text));
-    args = mcp_next_token(args, source, sizeof(source));
-    args = mcp_next_token(args, probe, sizeof(probe));
-    args = mcp_next_token(args, encoding, sizeof(encoding));
-    args = mcp_next_token(args, space, sizeof(space));
-    mcp_next_token(args, extra, sizeof(extra));
+    char pc_text[16], action[16], value[24], size_text[16], source[32], probe[32], encoding[16];
+    int token_ok = 1;
+    args = mcp_next_token_strict(args, pc_text, sizeof(pc_text), &token_ok);
+    args = mcp_next_token_strict(args, action, sizeof(action), &token_ok);
+    args = mcp_next_token_strict(args, value, sizeof(value), &token_ok);
+    args = mcp_next_token_strict(args, size_text, sizeof(size_text), &token_ok);
+    args = mcp_next_token_strict(args, source, sizeof(source), &token_ok);
+    args = mcp_next_token_strict(args, probe, sizeof(probe), &token_ok);
+    args = mcp_next_token_strict(args, encoding, sizeof(encoding), &token_ok);
     mcp_text_probe_def_t def = {.source = NULL,
                                 .probe = NULL,
                                 .encoding = NULL,
@@ -1126,15 +1207,31 @@ static void mcp_cmd_text_probe(x68k_bus_t *bus, mcp_context_t *ctx, const char *
                                 .y = MCP_TEXT_EVENT_UNSPECIFIED,
                                 .attr = MCP_TEXT_EVENT_UNSPECIFIED};
     uint32_t size;
-    def.supervisor_only = strcmp(space, MCP_PROBE_SPACE_SUPER) == 0;
-    if (!pc_text[0] || !action[0] || !value[0] || !size_text[0] || !source[0] || !probe[0] ||
-        !encoding[0] || extra[0] || (space[0] && strcmp(space, MCP_PROBE_SPACE_SUPER) != 0) ||
-        mcp_parse_hex_u32(pc_text, &def.pc) != 0 || (def.pc & 1u) ||
-        mcp_parse_u32(size_text, &size) != 0 || mcp_parse_probe_value(value, &def) != 0) {
-        mcp_err(
-            MCP_ERR_BADARG,
-            "ADD <pc> <STRING|CHAR|CURSOR> <D0|A0|S+off> <size> <source> <probe> <encoding> "
-            "[SUPER]");
+    /* 任意キーワード SUPER / LEN= / IF=（各1回まで、順不同）。 */
+    int seen_super = 0, seen_len = 0, seen_if = 0, keyword_ok = 1;
+    while (args[0] && token_ok && keyword_ok) {
+        char keyword[MCP_PROBE_KEYWORD_MAX];
+        args = mcp_next_token_strict(args, keyword, sizeof(keyword), &token_ok);
+        if (!token_ok)
+            break;
+        if (strcmp(keyword, MCP_PROBE_SPACE_SUPER) == 0 && !seen_super)
+            seen_super = def.supervisor_only = 1;
+        else if (strncmp(keyword, "LEN=", 4) == 0 && !seen_len)
+            seen_len = 1, keyword_ok = mcp_parse_probe_len(keyword + 4, &def) == 0;
+        else if (strncmp(keyword, "IF=", 3) == 0 && !seen_if)
+            seen_if = 1, keyword_ok = mcp_parse_probe_cond(keyword + 3, &def) == 0;
+        else
+            keyword_ok = 0;
+    }
+    if (!token_ok || !keyword_ok || !pc_text[0] || !action[0] || !value[0] || !size_text[0] ||
+        !source[0] || !probe[0] || !encoding[0] || mcp_parse_hex_u32(pc_text, &def.pc) != 0 ||
+        (def.pc & 1u) || mcp_parse_u32(size_text, &size) != 0 ||
+        mcp_parse_probe_value(value, &def) != 0 || (def.has_cond && !def.supervisor_only) ||
+        (def.has_len && strcmp(action, "STRING") != 0)) {
+        mcp_err(MCP_ERR_BADARG,
+                "ADD <pc> <STRING|CHAR|CURSOR> <D0|A0|S+off> <size> <source> <probe> <encoding> "
+                "[SUPER] [LEN=<D2|S+off>[-<D0>]] [IF=[<A5|S+off>+<off>]==<hex>] (IF needs SUPER, "
+                "LEN is STRING only)");
         return;
     }
     if (strcmp(action, "STRING") == 0) {

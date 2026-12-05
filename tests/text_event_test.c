@@ -121,10 +121,32 @@ static void test_capture_uses_logical_debug_read(void) {
     mc68k_destroy(cpu);
 }
 
+/* 長さ指定: NUL を含めて読み、上限で切り詰め（TRUNCATED）、範囲外は READ_ERROR で読めた分だけ出す。 */
+static void test_capture_bytes(void) {
+    uint8_t ram[RAM_SIZE] = {0};
+    memcpy(ram + 0x300, "ab\0cd", 5);
+    mc68k_state_t *cpu = make_cpu(ram);
+    mcp_text_events_reset();
+    mcp_text_event_t event;
+    uint8_t payload[8];
+
+    assert(mcp_text_event_capture_bytes(cpu, 0x10, "pty", "w", "raw", 0, 0, 0, 0x300, 5, 8) == 0);
+    assert(mcp_text_event_get(0, &event, payload, sizeof(payload)) == 0);
+    assert(event.payload_len == 5 && event.flags == 0 && memcmp(payload, "ab\0cd", 5) == 0);
+
+    assert(mcp_text_event_capture_bytes(cpu, 0x10, "pty", "w", "raw", 0, 0, 0, 0x300, 5, 3) == 0);
+    assert(mcp_text_event_get(1, &event, payload, sizeof(payload)) == 0);
+    assert(event.payload_len == 3 && event.flags == MCP_TEXT_EVENT_TRUNCATED);
+
+    assert(mcp_text_event_capture_bytes(cpu, 0x10, "pty", "w", "raw", 0, 0, 0, 0x300, 5, 0) != 0);
+    mc68k_destroy(cpu);
+}
+
 int main(void) {
     test_order_and_reset_epoch();
     test_overflow_discards_complete_events();
     test_overflow_reports_seq_gap_and_resets_dropped_after_discard();
     test_capture_uses_logical_debug_read();
+    test_capture_bytes();
     return 0;
 }

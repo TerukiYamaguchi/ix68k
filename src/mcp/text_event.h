@@ -18,7 +18,7 @@
 #define MCP_TEXT_EVENT_WIRE_METADATA_BYTES 118u
 
 enum {
-    MCP_TEXT_EVENT_TRUNCATED = 1u << 0,  /* 指定上限でNUL終端前に打ち切った */
+    MCP_TEXT_EVENT_TRUNCATED = 1u << 0,  /* 指定上限で打ち切った（NUL終端・長さ指定の両方） */
     MCP_TEXT_EVENT_READ_ERROR = 1u << 1, /* 論理メモリ読出しに失敗した */
 };
 
@@ -51,6 +51,12 @@ int mcp_text_event_emit(uint32_t pc, const char *source, const char *probe,
 int mcp_text_event_capture_cstring(mc68k_state_t *cpu, uint32_t pc, const char *source,
                                    const char *probe, const char *encoding, int32_t x,
                                    int32_t y, int32_t attr, uint32_t address, size_t max_len);
+
+/* 論理アドレスから len バイトを（NULで止まらずに）読み、max_len で切り詰めてイベント化する。
+ * 超過は TRUNCATED、途中で読めなければ READ_ERROR を付けて読めた分だけを出す。 */
+int mcp_text_event_capture_bytes(mc68k_state_t *cpu, uint32_t pc, const char *source,
+                                 const char *probe, const char *encoding, int32_t x, int32_t y,
+                                 int32_t attr, uint32_t address, uint32_t len, size_t max_len);
 
 void mcp_text_events_reset(void);
 mcp_text_event_status_t mcp_text_events_status(void);

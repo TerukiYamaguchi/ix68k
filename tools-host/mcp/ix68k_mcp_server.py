@@ -666,6 +666,45 @@ def _text_probe_command(command: str, timeout: float = 10.0) -> str:
     return (value + body.decode("ascii", "replace")).strip()
 
 
+# probe の length / when_ptr 用オペランド（Dn / An / S+hex。式の中で S- は認めない）。
+_PROBE_OPERAND = r"(?:[DA][0-7]|S\+[0-9A-F]+)"
+_PROBE_PTR_RE = re.compile(_PROBE_OPERAND)
+_PROBE_LENGTH_RE = re.compile(rf"{_PROBE_OPERAND}(?:-{_PROBE_OPERAND})?")
+_PROBE_WHEN_KEYS = ("when_ptr", "when_off", "when_eq")
+_INT32_MIN, _INT32_MAX, _UINT32_MAX = -(2**31), 2**31 - 1, 2**32 - 1
+
+
+def _is_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _validate_probe_extensions(probe: dict, name: str) -> None:
+    """length（NUL でなく長さを式で指定）と when_*（[ptr+off]==eq の条件）の形式を検証する。"""
+    if "length" in probe:
+        length = probe["length"]
+        if (not isinstance(length, str) or not _PROBE_LENGTH_RE.fullmatch(length.upper()) or
+                not isinstance(probe["action"], str) or probe["action"].upper() != "STRING"):
+            raise ValueError(f"text profile の length が不正です（STRING 専用）: {name}")
+    present = [key for key in _PROBE_WHEN_KEYS if key in probe]
+    if not present:
+        if "when_eq_signature" in probe:
+            raise ValueError(f"text profile の when_eq_signature だけは指定できません: {name}")
+        return
+    if (len(present) != len(_PROBE_WHEN_KEYS) or
+            not isinstance(probe["when_ptr"], str) or
+            not _PROBE_PTR_RE.fullmatch(probe["when_ptr"].upper()) or
+            not _is_int(probe["when_off"]) or
+            not _INT32_MIN <= probe["when_off"] <= _INT32_MAX or
+            not _is_int(probe["when_eq"]) or not 0 <= probe["when_eq"] <= _UINT32_MAX):
+        raise ValueError(f"text profile の when_ptr/when_off/when_eq が不正です: {name}")
+    if probe.get("space") != "supervisor":
+        raise ValueError(f"when_* には space = \"supervisor\" が必要です: {name}")
+    signature = probe.get("when_eq_signature")
+    if signature is not None and (not isinstance(signature, str) or
+                                  not re.fullmatch(r"(?:[0-9a-fA-F]{2}){8,}", signature)):
+        raise ValueError(f"text profile の when_eq_signature が不正です: {name}")
+
+
 def _load_text_profile(name: str, binary_path: str | None) -> tuple[dict, list[dict]]:
     if not _PROFILE_NAME_RE.fullmatch(name):
         raise ValueError("profile は英小文字・数字・_・-だけで指定してください")
@@ -693,6 +732,7 @@ def _load_text_profile(name: str, binary_path: str | None) -> tuple[dict, list[d
             raise ValueError(f"text profile の probe 定義が不正です: {name}")
         if probe.get("space", "current") not in _TEXT_PROBE_SPACES:
             raise ValueError(f"text profile の probe space が不正です: {name}")
+        _validate_probe_extensions(probe, name)
         location_keys = [key for key in ("pc", "file_offset", "symbol") if key in probe]
         if (len(location_keys) != 1 or
                 ("pc" in probe and (not isinstance(probe["pc"], int) or probe["pc"] < 0)) or
@@ -770,6 +810,16 @@ def _verify_text_probe_signature(probe: dict) -> None:
         raise RuntimeError(f"入口署名が一致しません: PC={probe['pc']:06X}")
 
 
+def _verify_text_probe_when_eq(probe: dict) -> None:
+    """条件の比較値（例 ptsstart のアドレス）が、動いているカーネルのものかを署名で確かめる。"""
+    if "when_eq_signature" not in probe:
+        return
+    signature = bytes.fromhex(probe["when_eq_signature"])
+    status, actual = _send_command(f"MEM PEEK {probe['when_eq']:X} {len(signature):X} SUPER")
+    if status != "OK" or actual != signature:
+        raise RuntimeError(f"条件の比較値の署名が一致しません: when_eq={probe['when_eq']:06X}")
+
+
 def _format_text_probe_add(probe: dict) -> str:
     if not isinstance(probe["action"], str) or not isinstance(probe["value"], str):
         raise ValueError("text profile の probe action/value が不正です")
@@ -789,6 +839,10 @@ def _format_text_probe_add(probe: dict) -> str:
                 for label in labels)):
         raise ValueError("text profile の probe 引数が不正です")
     suffix = " SUPER" if probe.get("space") == "supervisor" else ""
+    if "length" in probe:
+        suffix += f" LEN={probe['length'].upper()}"
+    if "when_ptr" in probe:
+        suffix += f" IF=[{probe['when_ptr'].upper()}{probe['when_off']:+X}]=={probe['when_eq']:X}"
     return (f"ADD 0x{probe['pc']:X} {action} {value} {size} {probe['source']} "
             f"{probe['name']} {probe['encoding']}{suffix}")
 
@@ -957,6 +1011,7 @@ def text_probe(action: str = "status", profile: str | None = None,
     _resolve_text_probe_offsets(target, probes)
     for probe in probes:
         _verify_text_probe_signature(probe)
+        _verify_text_probe_when_eq(probe)
     add_commands = [_format_text_probe_add(probe) for probe in probes]
     _text_probe_command("CLEAR")
     _auto_text.update(owned=False, pc=None, source=None)  # 手動の有効化。自動有効化は触らない

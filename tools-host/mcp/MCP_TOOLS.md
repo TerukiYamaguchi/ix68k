@@ -593,7 +593,7 @@ Human68k では BREAK キー相当の動作になります。
 有効化されたプローブのヒットは `read_text_events()` で取得します。
 
 - `action`:
-  - `"status"`: 登録件数・有効状態と、自動有効化の状態（`AUTO=`、下記）を返す（`profile`/`binary_path`は指定不可）
+  - `"status"`: 登録件数・有効状態・条件（`when_*`）の偽/失敗の回数（`COND_MISS=`・`COND_ERR=`）と、自動有効化の状態（`AUTO=`、下記）を返す（`profile`/`binary_path`は指定不可）
   - `"clear"`: 全プローブ定義を破棄し無効化する（`profile`/`binary_path`は指定不可）。自動有効化も、次のリセットまで止める
   - `"enable"`: `profile`（`tools-host/mcp/text_profiles/*.toml`のプロファイル名）を読み込み、
     対象バイナリのSHA-256を`binary_path`と照合したうえで定義を投入・有効化する
@@ -605,6 +605,10 @@ Human68k では BREAK キー相当の動作になります。
 ```
 text_probe(action="enable", profile="otoko-rebuilt", binary_path="/path/to/OTOKO.X")
 ```
+
+プロファイルのキーのうち `length`（NUL でなく長さを式で指定）と `when_ptr`/`when_off`/`when_eq`/
+`when_eq_signature`（`[ptr+off]==値` の条件）は `tools-host/mcp/text_profiles/README.md` に書いてあります。
+NetBSD/x68k の pty（uxterm など）の出力はこの 2 つを使って採ります（`tools-host/netbsd/make_text_profile.py`）。
 
 #### 出力採取点の自動有効化（HIOCS.X / IOCS.X）
 
@@ -763,8 +767,9 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `MEM READ <addr> <len>` | `OK` + 本文（生バイト列） |
 | `MEM PEEK <addr> <len> [SUPER]` | `OK` + 本文（生バイト列。非侵襲、I/Oの副作用なし）。`SUPER` は現行SRに依らずスーパーバイザプログラム空間（FC=6）で読みます。それ以外の第3引数は `ERR BADARG` |
 | `TEXT EVENTS` | `OK` + `TEV1`本文（IOCSおよび入口プローブのイベント。成功時に消費） |
-| `TEXT PROBE ADD <pc> <STRING\|CHAR\|CURSOR> <D0\|A0\|S+off> <size> <source> <probe> <encoding> [SUPER]` | `OK` / `ERR BADARG`。定義だけを蓄積します。`SUPER` はSR.S=1のヒットだけ採取する（ユーザーモード中の同一PC実行を除く） |
-| `TEXT PROBE ENABLE` / `CLEAR` / `STATUS` | `OK`。`ENABLE` が蓄積済み定義を一括有効化し、`CLEAR` は解除・破棄する |
+| `TEXT PROBE ADD <pc> <STRING\|CHAR\|CURSOR> <D0\|A0\|S+off> <size> <source> <probe> <encoding> [SUPER] [LEN=<値>[-<値>]] [IF=[<値>(+\|-)<hex>]==<hex>]` | `OK` / `ERR BADARG`。定義だけを蓄積します。`SUPER` はSR.S=1のヒットだけ採取する（ユーザーモード中の同一PC実行を除く）。任意キーワードは順不同・各1回。`LEN=` は STRING 専用で、NUL 終端でなく `値A-値B`（符号付き32bit、`値` は `Dn`/`An`/`S+hex`）バイトを読む（0以下は何も出さず、`size` で切り詰める）。`IF=` は `[値+off]`（32bit）が右辺に等しいときだけ採る（`SUPER` が必須。偽・読出し失敗は何も出さず `STATUS` に数える）。長すぎるトークン・重複・未知のキーワードは `ERR BADARG` |
+| `TEXT PROBE ENABLE` / `CLEAR` | `OK`。`ENABLE` が蓄積済み定義を一括有効化し、`CLEAR` は解除・破棄する |
+| `TEXT PROBE STATUS` | `OK COUNT=<n> ENABLED=<0\|1> COND_MISS=<n> COND_ERR=<n>`。`COND_MISS` は `IF=` が偽だった回数、`COND_ERR` は `IF=` の値を読めなかった回数（`ENABLE` のたびに 0 へ戻る） |
 | `MEM WRITE <addr>` + 本文（書き込むバイト列、最大256） | `OK` / `ERR BADARG` |
 | `REGS` | `OK D0=... PC=... SR=...` |
 | `CONFIG GET TEXT_AUTO_PROBE` | `OK TEXT_AUTO_PROBE=<0\|1>`（起動時設定 `text_auto_probe` の読み取り専用の問い合わせ。他のキーは `ERR BADARG`） |

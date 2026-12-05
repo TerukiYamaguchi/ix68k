@@ -542,25 +542,49 @@ static void test_text_probe_commands(void) {
     assert(s_bin_called && s_bin_len == 20 && s_bin_data[8] == 0 && s_bin_data[9] == 0 &&
            s_bin_data[10] == 0 && s_bin_data[11] == 0);
 
-    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=0 ENABLED=0\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=0 ENABLED=0 COND_MISS=0 COND_ERR=0\n") == 0);
     assert(strncmp(run("TEXT PROBE ENABLE"), "ERR NOTREADY ", 13) == 0);
     assert(strncmp(run("TEXT PROBE ADD 1001 STRING D0 16 test probe shift-jis"), "ERR BADARG ",
                    11) == 0);
     assert(strcmp(run("TEXT PROBE ADD A00 STRING D0 16 test putstr shift-jis"), "OK\n") == 0);
     assert(strcmp(run("TEXT PROBE ADD A02 CHAR S+A 1 test putchar raw"), "OK\n") == 0);
-    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=2 ENABLED=0\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=2 ENABLED=0 COND_MISS=0 COND_ERR=0\n") == 0);
     assert(strncmp(run("TEXT PROBE ADD A04 CHAR D0 1 test bogus raw USER"), "ERR BADARG ", 11) == 0);
     assert(strcmp(run("TEXT PROBE ADD A04 CHAR D0 1 test kernel raw SUPER"), "OK\n") == 0);
-    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=3 ENABLED=0\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=3 ENABLED=0 COND_MISS=0 COND_ERR=0\n") == 0);
     assert(strcmp(run("TEXT PROBE CLEAR"), "OK\n") == 0);
+    /* LEN= / IF= キーワード（順不同、各1回、IF には SUPER が必須、LEN は STRING 専用）。 */
+    assert(strcmp(run("TEXT PROBE ADD A06 STRING S+0 64 pty ttwrite raw SUPER LEN=S+4-D0 "
+                      "IF=[S+8+104]==1B8B2A"),
+                  "OK\n") == 0);
+    assert(strcmp(run("TEXT PROBE ADD A08 CHAR S+4 1 pty ttyoutput raw IF=[S+8+16C]==1B8B2A SUPER"),
+                  "OK\n") == 0);
+    assert(strcmp(run("TEXT PROBE ADD A0A STRING D0 16 test len raw LEN=D2"), "OK\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=3 ENABLED=0 COND_MISS=0 COND_ERR=0\n") == 0);
+    assert(strcmp(run("TEXT PROBE CLEAR"), "OK\n") == 0);
+    static const char *const bad_add[] = {
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw IF=[S+8+104]==1B8B2A",           /* SUPER なし */
+        "TEXT PROBE ADD A06 CHAR S+4 1 pty w raw SUPER LEN=D2",                     /* LEN は STRING のみ */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER SUPER",                   /* 重複 */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER LEN=S-4",                 /* S- は不可 */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER LEN=D2-",                 /* 式が不完全 */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER LEN=D2 LEN=D3",           /* 重複 */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER IF=[A5+16C]=1B8B2A",      /* == でない */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER IF=[A5+16C]==1FFFFFFFF",  /* 32bit 超 */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty w raw SUPER IF=[A5+16C]==1B8B2A XX",  /* 未知 */
+        "TEXT PROBE ADD A06 STRING S+0 64 pty wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww raw", /* 長すぎ */
+    };
+    for (size_t i = 0; i < sizeof(bad_add) / sizeof(bad_add[0]); ++i)
+        assert(strncmp(run(bad_add[i]), "ERR BADARG ", 11) == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=0 ENABLED=0 COND_MISS=0 COND_ERR=0\n") == 0);
     assert(strcmp(run("TEXT PROBE ADD A00 STRING D0 16 test putstr shift-jis"), "OK\n") == 0);
     assert(strcmp(run("TEXT PROBE ADD A02 CHAR S+A 1 test putchar raw"), "OK\n") == 0);
     assert(strcmp(run("TEXT PROBE ENABLE"), "OK\n") == 0);
-    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=2 ENABLED=1\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=2 ENABLED=1 COND_MISS=0 COND_ERR=0\n") == 0);
     assert(strncmp(run("TEXT PROBE ADD 1004 CHAR D0 1 test later raw"), "ERR NOTREADY ", 13) ==
            0);
     assert(strcmp(run("TEXT PROBE CLEAR"), "OK\n") == 0);
-    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=0 ENABLED=0\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=0 ENABLED=0 COND_MISS=0 COND_ERR=0\n") == 0);
     printf("test_text_probe_commands: OK\n");
 }
 
@@ -773,7 +797,7 @@ static void test_perf_commands(void) {
     assert(strcmp(run("TEXT PROBE ADD A00 STRING D0 16 test putstr shift-jis"), "OK\n") == 0);
     assert(strcmp(run("TEXT PROBE ENABLE"), "OK\n") == 0);
     assert(strncmp(run("PERF ARM 1000 1004"), "ERR NOTREADY ", 13) == 0);
-    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=1 ENABLED=1\n") == 0);
+    assert(strcmp(run("TEXT PROBE STATUS"), "OK COUNT=1 ENABLED=1 COND_MISS=0 COND_ERR=0\n") == 0);
     run("TEXT PROBE CLEAR");
     assert(strncmp(run("PERF ARM 1000 1004"), "OK SEQ=", 7) == 0);
     assert(strstr(s_reply, "STATE=WAIT_START") != NULL);

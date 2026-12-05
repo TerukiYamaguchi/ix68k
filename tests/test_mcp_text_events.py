@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "mcp"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "mcp"))
 
 
 def _install_fastmcp_stub():
@@ -37,7 +37,7 @@ def _install_fastmcp_stub():
 
 def _load_server():
     _install_fastmcp_stub()
-    path = _ROOT / "tools" / "mcp" / "ix68k_mcp_server.py"
+    path = _ROOT / "tools-host" / "mcp" / "ix68k_mcp_server.py"
     loader = SourceFileLoader("ix68k_mcp_text_events_test", str(path))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)
@@ -63,6 +63,64 @@ def _event(seq: int, raw: bytes, *, probe: str = "console", source: str = "iocsc
 def _response(*events: bytes, dropped: int = 0, epoch: int = 1) -> bytes:
     return (b"TEV1" + len(events).to_bytes(4, "big") + dropped.to_bytes(4, "big")
             + epoch.to_bytes(8, "big") + b"".join(events))
+
+
+_PTY_PROBE = {
+    "pc": 0x1B5834, "action": "string", "value": "s+0", "size": 256, "source": "pty.netbsd",
+    "name": "ttwrite_b_to_q", "encoding": "raw", "space": "supervisor",
+    "signature": "22029280d36d017c", "length": "s+4-d0",
+    "when_ptr": "s+8", "when_off": 0x104, "when_eq": 0x1B8B2A,
+}
+
+
+class ProbeExtensionTest(unittest.TestCase):
+    """length / when_* の検証と ADD への変換。"""
+
+    def test_format_add(self):
+        self.assertEqual(
+            _server._format_text_probe_add(_PTY_PROBE),
+            "ADD 0x1B5834 STRING S+0 256 pty.netbsd ttwrite_b_to_q raw SUPER LEN=S+4-D0 "
+            "IF=[S+8+104]==1B8B2A")
+        char_probe = {**_PTY_PROBE, "action": "char", "value": "s+4", "size": 1, "when_off": 0x16C}
+        del char_probe["length"]
+        self.assertTrue(_server._format_text_probe_add(char_probe).endswith(" SUPER IF=[S+8+16C]==1B8B2A"))
+        negative = {**_PTY_PROBE, "when_off": -4}
+        self.assertIn("IF=[S+8-4]==", _server._format_text_probe_add(negative))
+
+    def test_valid_extensions(self):
+        _server._validate_probe_extensions(dict(_PTY_PROBE), "t")
+        _server._validate_probe_extensions({**_PTY_PROBE, "when_eq_signature": "2f0e2c4f2f0a2f02"}, "t")
+
+    def test_invalid_extensions(self):
+        bad = [
+            {"length": "s-4"},                  # 式の中で S- は不可
+            {"length": "d2-"},                  # 式が不完全
+            {"length": "d8"},                   # レジスタ番号
+            {"length": "d2 d3"},                # 空白
+            {"action": "char", "size": 1},      # length は STRING 専用
+            {"when_off": True},                 # bool は不可
+            {"when_off": 2**31},                # int32 超
+            {"when_eq": -1},                    # 負数
+            {"when_eq": 2**32},                 # uint32 超
+            {"when_ptr": "a5+4"},               # オペランド以外
+            {"space": "current"},               # when_* には supervisor が必要
+            {"when_eq_signature": "zz" * 8},    # 署名が16進でない
+            {"when_eq_signature": "00" * 4},    # 短すぎる
+        ]
+        for override in bad:
+            with self.subTest(override=override):
+                with self.assertRaises(ValueError):
+                    _server._validate_probe_extensions({**_PTY_PROBE, **override}, "t")
+        for key in ("when_ptr", "when_off", "when_eq"):  # when_* は全部そろえる
+            partial = dict(_PTY_PROBE)
+            del partial[key]
+            with self.subTest(missing=key):
+                with self.assertRaises(ValueError):
+                    _server._validate_probe_extensions(partial, "t")
+        with self.assertRaises(ValueError):  # when_eq_signature だけは不可
+            _server._validate_probe_extensions(
+                {k: v for k, v in _PTY_PROBE.items() if not k.startswith("when_")} |
+                {"when_eq_signature": "00" * 8}, "t")
 
 
 class ReadTextEventsTest(unittest.TestCase):

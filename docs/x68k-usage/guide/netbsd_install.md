@@ -196,8 +196,7 @@ NetBSD を `shutdown -h now` で止めてから ix68k を終了します（[ix68
 - NetBSD のコンソール出力は `wait_for` では読めません。下記の TEXT_PROBE を有効にして `read_text_events` で読むか、
   `screenshot` で画面を確認します。
 - FD0 の差し替えは `disk` ツールで `eject` してから `insert` します。
-- X の端末（uxterm など）の中の文字は、TEXT_PROBE では読めません（[Issue #10](https://github.com/TerukiYamaguchi/ix68k/issues/10)）。
-  `screenshot` で画面を確認します。
+- X の端末（uxterm など）の中の文字も、下記の TEXT_PROBE で `read_text_events(source="pty.netbsd")` として読めます。
 - X でキー入力を送る前に、下記の「X でキー入力が届かなくなるのを防ぐ」の設定をしておきます。
 
 ### X でキー入力が届かなくなるのを防ぐ
@@ -251,3 +250,26 @@ read_text_events(probe="iteputchar")
 入力の残りがゲストに届かないことがあります。再開後に画面を見て、足りない分を送り直します。
 
 `iteputchar` にはコンソールへのすべての出力が、`itecnputc` にはカーネルのメッセージだけが入ります。
+
+X の端末（uxterm など、pty）の出力は `source="pty.netbsd"` に入ります。
+
+- `probe="ttwrite_b_to_q"`: 通常の文字（積めた分だけを 1 イベントにまとめる）。
+- `probe="ttyoutput"`: 改行・ESC・タブなど、出力の変換が要る文字（1 文字ずつ）。
+
+```
+read_text_events(source="pty.netbsd", detail="text")
+```
+
+`detail="text"` は probe ごとにまとめるので、順番どおりに読みたいときは `detail="events"` を使います。
+コンソール（`console.netbsd`）の出力は混ざりません。
+
+制限:
+
+- すべての pty（uxterm が複数ある、`sshd` など）の出力が混ざります。
+- タブは `\t` のまま取れます（展開後の空白は取りません）。UTF-8 は生のバイト列です。
+- 出力キューが満杯で積めなかった改行などは、カーネルが再試行するため重複することがあります
+  （11.1 で `ls -l /usr/bin` の 30404 バイトのうち改行 1 回）。
+- 採取点は `ttwrite`・`ttyoutput` の中の位置と、`struct tty` のオフセット（`t_outq` = `$68`、`t_oproc` = `$16C`）で
+  決めています。オフセットはメモリで確かめた値で、ソースの構造体定義とは照合していません。カーネルを変えたときは
+  プロファイルを作り直してください（11.1 以外では未確認です）。`COND_MISS` が増えるのに pty の出力が取れないときは、
+  `text_probe(action="status")` で確認し、`--tty-oproc-offset` を試します。

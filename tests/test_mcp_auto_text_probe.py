@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 
 _ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(_ROOT / "tools" / "mcp"))
+sys.path.insert(0, str(_ROOT / "tools-host" / "mcp"))
 
 
 def _install_fastmcp_stub():
@@ -38,7 +38,7 @@ def _install_fastmcp_stub():
 
 def _load_server():
     _install_fastmcp_stub()
-    path = _ROOT / "tools" / "mcp" / "ix68k_mcp_server.py"
+    path = _ROOT / "tools-host" / "mcp" / "ix68k_mcp_server.py"
     loader = SourceFileLoader("ix68k_mcp_auto_text_probe_test", str(path))
     spec = importlib.util.spec_from_loader(loader.name, loader)
     module = importlib.util.module_from_spec(spec)

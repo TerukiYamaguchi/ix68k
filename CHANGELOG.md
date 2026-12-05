@@ -24,7 +24,13 @@ ix68k の利用者に影響する変更を記録します。リリースは `vYY
 - インストールした NetBSD/x68k の HDS から、MCP の `text_probe` 用のプロファイルを作るスクリプト
   `tools-host/netbsd/make_text_profile.py` を追加しました。カーネルのメッセージやシェルの出力を
   `read_text_events` で読めます。カーネルごとにアドレスが変わるため、固定のプロファイルではなく手元の
-  カーネルから作ります。11.1 で確認しました。X の端末（uxterm など）内の文字は、まだ取れません（#10）。
+  カーネルから作ります。11.1 で確認しました。
+- NetBSD/x68k の X の端末（uxterm など）の出力も、`text_probe` で `read_text_events(source="pty.netbsd")` として
+  読めるようにしました。`TEXT PROBE ADD` に、NUL でなく長さを式で指定する `LEN=` と、条件で絞る `IF=` を足し、
+  `make_text_profile.py` が pty の出力（`ttwrite` の `b_to_q` の直後と `ttyoutput` の入口）の採取点も作ります。
+  コンソール（`console.netbsd`）の出力は混ざりません。`TEXT PROBE STATUS` に `COND_MISS`・`COND_ERR` を足しました。
+  制限: すべての pty の出力が混ざる、タブは `\t` のまま取れる（展開後の空白は取らない）、出力キューが満杯のとき
+  改行などが重複することがある（`ls -l /usr/bin` の 30404 バイトで 1 回）。11.1（060turbo）で確認しました。(#10)
 - hu68disk 1.1: テスト用のディスクイメージを、日時・属性・名前を決まった値にして作れるようにしました。(#4)
   - `copy`・`mkdir` の `--time "YYYY-MM-DD HH:MM:SS"` で日時を指定できます。`TZ` に依らないため、同じ手順で作ったイメージはバイト単位で同じになります。
   - `list -l` で各項目の日時（生の値と読める形）・属性・最初のクラスタ・長さを、`list --json` で同じ内容を JSON で出せます。

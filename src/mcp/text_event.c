@@ -122,6 +122,30 @@ int mcp_text_event_capture_cstring(mc68k_state_t *cpu, uint32_t pc, const char *
     return mcp_text_event_emit(pc, source, probe, encoding, x, y, attr, flags, bytes, len);
 }
 
+int mcp_text_event_capture_bytes(mc68k_state_t *cpu, uint32_t pc, const char *source,
+                                 const char *probe, const char *encoding, int32_t x, int32_t y,
+                                 int32_t attr, uint32_t address, uint32_t len, size_t max_len) {
+    if (!cpu || max_len == 0)
+        return -1;
+    if (max_len > MCP_TEXT_EVENT_MAX_PAYLOAD)
+        max_len = MCP_TEXT_EVENT_MAX_PAYLOAD;
+    uint16_t flags = 0;
+    size_t want = len;
+    if (want > max_len) {
+        want = max_len;
+        flags |= MCP_TEXT_EVENT_TRUNCATED;
+    }
+    uint8_t bytes[MCP_TEXT_EVENT_MAX_PAYLOAD];
+    size_t got = 0;
+    for (; got < want; ++got) {
+        if (mc68k_debug_read_bytes(cpu, address + (uint32_t)got, &bytes[got], 1) != 0) {
+            flags |= MCP_TEXT_EVENT_READ_ERROR;
+            break;
+        }
+    }
+    return mcp_text_event_emit(pc, source, probe, encoding, x, y, attr, flags, bytes, got);
+}
+
 void mcp_text_events_reset(void) {
     s_event_first = 0;
     s_event_count = 0;
