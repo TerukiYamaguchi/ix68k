@@ -45,3 +45,8 @@ int pal_corner_inset(void);
  * macOS/Windowsでは0。platform_sdl3.cが所有し、pal_resize/pal_present_frame/
  * マウス座標換算・platform_linux_aux.cのレイアウト計算で共有する。 */
 int pal_menu_bar_height(void);
+
+void sdl_input_mouse_relative(float dx, float dy);
+const char *sdl_input_capture_key_name(void);
+void sdl_input_capture_button(uint8_t button, int down);
+void sdl_input_retry_mouse_release(void);

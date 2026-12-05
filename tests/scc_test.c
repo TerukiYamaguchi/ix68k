@@ -159,6 +159,22 @@ static void test_relative_mode(void) {
     read_packet(&scc, &dx, &dy);
     assert(dx == 10 && dy == -5);
 
+    scc_mouse_capture(&scc, 1);
+    scc_mouse_relative(&scc, 300, -200);
+    request_packet(&scc);
+    read_packet(&scc, &dx, &dy);
+    assert(dx == 127 && dy == -127);
+    request_packet(&scc);
+    read_packet(&scc, &dx, &dy);
+    assert(dx == 127 && dy == -73);
+    request_packet(&scc);
+    read_packet(&scc, &dx, &dy);
+    assert(dx == 46 && dy == 0);
+    scc_mouse_capture(&scc, 0);
+    scc_mouse_set_host_pos(&scc, 310, 195);
+    request_packet(&scc);
+    read_packet(&scc, &dx, &dy);
+
     /* 動かなければ 0（同じ移動量が送られ続けない） */
     request_packet(&scc);
     read_packet(&scc, &dx, &dy);

@@ -8,11 +8,20 @@
 static pal_key_push_fn g_key_push_fn = NULL; /* MFP USART RX FIFO 供給先 */
 static pal_key_clear_fn g_key_clear_fn = NULL;
 static void *g_key_push_ctx = NULL;
+static pal_mouse_relative_fn g_mouse_relative_fn = NULL;
+static pal_mouse_capture_fn g_mouse_capture_fn = NULL;
+static double g_relative_x, g_relative_y;
+static int g_capture_left, g_capture_right;
+static int g_capture_active;
+static int g_capture_release_pending;
+static char g_capture_key_name[32] = "F12";
+static char g_original_title[256];
+
 static pal_mouse_position_fn g_mouse_position_fn = NULL; /* SCC ch B 供給先 */
 static pal_mouse_button_fn g_mouse_button_fn = NULL;
 static pal_mouse_enter_fn g_mouse_enter_fn = NULL;
 static void *g_mouse_ctx = NULL;
-/* マウスカーソルはキャプチャ（相対モード）せず、OS標準カーソルをウィンドウ内に
+/* 非捕捉時はOS標準カーソルをウィンドウ内に
  * ある間だけ隠す（XEiJの「シームレス」モードに準拠）。ウィンドウ内にカーソルが
  * ある間だけSCCへ供給する。ENTER/LEAVEイベントでウィンドウ内外を判定する。
  *
@@ -116,6 +125,87 @@ void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button
     g_mouse_button_fn = button_fn;
     g_mouse_enter_fn = enter_fn;
     g_mouse_ctx = ctx;
+}
+
+void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn, pal_mouse_capture_fn capture_fn) {
+    g_mouse_relative_fn = relative_fn;
+    g_mouse_capture_fn = capture_fn;
+}
+
+int pal_mouse_captured(void) {
+    return g_capture_active;
+}
+
+void pal_mouse_release(void) {
+    if (!pal_mouse_captured())
+        return;
+    if (SDL_GetWindowRelativeMouseMode(g_window) &&
+        !SDL_SetWindowRelativeMouseMode(g_window, false) &&
+        SDL_GetWindowRelativeMouseMode(g_window)) {
+        if (!g_capture_release_pending)
+            pal_log("Mouse release failed: %s\n", SDL_GetError());
+        g_capture_release_pending = 1;
+        return;
+    }
+    g_capture_active = 0;
+    g_capture_release_pending = 0;
+    if (g_mouse_capture_fn)
+        g_mouse_capture_fn(g_mouse_ctx, 0);
+    if (g_mouse_button_fn)
+        g_mouse_button_fn(g_mouse_ctx, 0, 0);
+    SDL_ShowCursor();
+    SDL_SetWindowTitle(g_window, g_original_title);
+}
+
+static void toggle_mouse_capture(void) {
+    if (pal_mouse_captured()) {
+        pal_mouse_release();
+        return;
+    }
+    if (!g_window || !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS))
+        return;
+    SDL_strlcpy(g_original_title, SDL_GetWindowTitle(g_window), sizeof(g_original_title));
+    if (!SDL_SetWindowRelativeMouseMode(g_window, true)) {
+        pal_log("Mouse capture failed: %s\n", SDL_GetError());
+        return;
+    }
+    g_capture_active = 1;
+    g_relative_x = g_relative_y = 0;
+    g_capture_left = g_capture_right = 0;
+    if (g_mouse_button_fn)
+        g_mouse_button_fn(g_mouse_ctx, 0, 0);
+    if (g_mouse_capture_fn)
+        g_mouse_capture_fn(g_mouse_ctx, 1);
+    char title[384];
+    SDL_snprintf(title, sizeof(title), "%s — Press %s to release mouse", g_original_title, g_capture_key_name);
+    SDL_SetWindowTitle(g_window, title);
+}
+
+void sdl_input_retry_mouse_release(void) {
+    if (g_capture_release_pending)
+        pal_mouse_release();
+}
+
+void sdl_input_capture_button(uint8_t button, int down) {
+    if (g_capture_release_pending)
+        return;
+    if (button == SDL_BUTTON_LEFT)
+        g_capture_left = down;
+    else if (button == SDL_BUTTON_RIGHT)
+        g_capture_right = down;
+    if (g_mouse_button_fn)
+        g_mouse_button_fn(g_mouse_ctx, g_capture_left, g_capture_right);
+}
+
+void sdl_input_mouse_relative(float dx, float dy) {
+    if (g_capture_release_pending || !g_mouse_relative_fn || g_display_w <= 0 || g_display_h <= 0)
+        return;
+    g_relative_x += (double)dx * g_native_w / g_display_w;
+    g_relative_y += (double)dy * g_native_h / g_display_h;
+    int x = (int)g_relative_x, y = (int)g_relative_y;
+    g_relative_x -= x;
+    g_relative_y -= y;
+    g_mouse_relative_fn(g_mouse_ctx, x, y);
 }
 
 /* MCPツールの外部インターフェース(相対移動)は変えず、内部で仮想ホスト座標
@@ -267,6 +357,7 @@ typedef enum {
     HOTKEY_NONE,
     HOTKEY_DISK_WINDOW,
     HOTKEY_SOFTWARE_KEYBOARD,
+    HOTKEY_MOUSE_CAPTURE,
     HOTKEY_XF1,
     HOTKEY_XF2,
     HOTKEY_XF3,
@@ -286,8 +377,9 @@ typedef struct {
 
 /* 初期値はmain.cから設定を受け取る前（SDL単体テスト等）にも現行F12操作を保つ。 */
 static host_hotkey_t g_hotkeys[] = {
-    {SDLK_F12, SDL_KMOD_NONE, HOTKEY_DISK_WINDOW, 0},
-    {SDLK_F12, SDL_KMOD_SHIFT, HOTKEY_SOFTWARE_KEYBOARD, 0},
+    {SDLK_F12, SDL_KMOD_NONE, HOTKEY_MOUSE_CAPTURE, 0},
+    {0, SDL_KMOD_NONE, HOTKEY_DISK_WINDOW, 0},
+    {0, SDL_KMOD_NONE, HOTKEY_SOFTWARE_KEYBOARD, 0},
 #ifdef __APPLE__
     {SDLK_F1, SDL_KMOD_GUI, HOTKEY_XF1, 0},
     {SDLK_F2, SDL_KMOD_GUI, HOTKEY_XF2, 0},
@@ -407,20 +499,52 @@ static int parse_hotkey(const char *text, host_hotkey_t *out) {
 }
 
 void pal_key_set_hotkey_config(const pal_hotkey_config_t *config) {
-    const char *values[] = {config->disk_window, config->software_keyboard,
+    const char *values[] = {config->mouse_capture ? config->mouse_capture : "f12", config->disk_window, config->software_keyboard,
                             config->xf[0],       config->xf[1],
                             config->xf[2],       config->xf[3],
                             config->xf[4],       config->kigou,
                             config->touroku,     config->break_key};
+    /* values[] と同じ並びの keyboard.cfg の設定名（ログ表示用） */
+    static const char *const names[] = {
+        "mouse_capture_hotkey", "disk_window_hotkey", "software_keyboard_hotkey",
+        "xf1_hotkey",           "xf2_hotkey",         "xf3_hotkey",
+        "xf4_hotkey",           "xf5_hotkey",         "kigou",
+        "touroku",              "break"};
+    _Static_assert(sizeof(names) / sizeof(names[0]) == sizeof(g_hotkeys) / sizeof(g_hotkeys[0]),
+                   "hotkey name table must match g_hotkeys");
     for (size_t i = 0; i < sizeof(g_hotkeys) / sizeof(g_hotkeys[0]); i++) {
         g_hotkeys[i].held = 0;
         if (!values[i] || !parse_hotkey(values[i], &g_hotkeys[i])) {
-            pal_log("Invalid keyboard hotkey '%s'; disabled\n", values[i] ? values[i] : "");
-            g_hotkeys[i].sym = 0;
+            pal_log("Invalid keyboard hotkey '%s'; %s\n", values[i] ? values[i] : "",
+                    i == 0 ? "using F12" : "disabled");
+            g_hotkeys[i].sym = i == 0 ? SDLK_F12 : 0;
             g_hotkeys[i].mods = SDL_KMOD_NONE;
         }
     }
+    host_hotkey_t *capture = &g_hotkeys[0];
+    if (capture->sym == SDLK_F11 || capture->sym == SDLK_PAUSE) {
+        pal_log("Reserved mouse capture hotkey; using F12\n");
+        capture->sym = SDLK_F12;
+        capture->mods = SDL_KMOD_NONE;
+    }
+    if (capture->sym) {
+        SDL_snprintf(g_capture_key_name, sizeof(g_capture_key_name), "%s%s%s%s%s",
+                     capture->mods & SDL_KMOD_CTRL ? "Ctrl+" : "",
+                     capture->mods & SDL_KMOD_SHIFT ? "Shift+" : "",
+                     capture->mods & SDL_KMOD_ALT ? "Alt+" : "",
+                     capture->mods & SDL_KMOD_GUI ? "Gui+" : "",
+                     SDL_GetKeyName(capture->sym));
+        for (size_t i = 1; i < sizeof(g_hotkeys) / sizeof(g_hotkeys[0]); i++) {
+            if (g_hotkeys[i].sym == capture->sym && g_hotkeys[i].mods == capture->mods) {
+                pal_log("%s conflicts with mouse_capture_hotkey (%s); %s disabled\n", names[i],
+                        g_capture_key_name, names[i]);
+                g_hotkeys[i].sym = 0;
+            }
+        }
+    }
 }
+
+const char *sdl_input_capture_key_name(void) { return g_capture_key_name; }
 
 static int hotkey_modifiers_match(SDL_Keymod actual, SDL_Keymod required) {
     /* SDL_KMOD_SHIFT等は左右キーのビット和。左Shiftだけのイベント値と
@@ -437,8 +561,12 @@ int sdl_input_hotkey_down(SDL_Keycode sym, SDL_Keymod mod, pal_aux_hotkey_t *out
         host_hotkey_t *hotkey = &g_hotkeys[i];
         if (hotkey->sym != sym || !hotkey_modifiers_match(mod, hotkey->mods))
             continue;
+        if (hotkey->held)
+            return 1;
         hotkey->held = 1;
-        if (hotkey->target == HOTKEY_DISK_WINDOW)
+        if (hotkey->target == HOTKEY_MOUSE_CAPTURE)
+            toggle_mouse_capture();
+        else if (hotkey->target == HOTKEY_DISK_WINDOW)
             *out_request = PAL_AUX_HOTKEY_DISK_WINDOW;
         else if (hotkey->target == HOTKEY_SOFTWARE_KEYBOARD)
             *out_request = PAL_AUX_HOTKEY_KEYBOARD_WINDOW;
@@ -974,7 +1102,8 @@ void sdl_input_mouse_enter(void) {
     float gxf, gyf;
     int wx, wy;
     g_mouse_on_screen = 1;
-    SDL_HideCursor();
+    if (!pal_mouse_captured())
+        SDL_HideCursor();
     SDL_GetGlobalMouseState(&gxf, &gyf);
     SDL_GetWindowPosition(g_window, &wx, &wy);
     enter_mouse_at_host((int)gxf - wx, (int)gyf - wy);

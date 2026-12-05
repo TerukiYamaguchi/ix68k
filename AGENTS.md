@@ -22,5 +22,6 @@ Claude Code / Codex 共用の必須ルール。詳細な運用手順は必要な
 ## 詳細運用
 
 - [エージェント作業手順](docs/ix68k-internals/agent_workflow.md)
+- [テスト用マシンの起動手順](docs/ix68k-internals/testing/boot-test-machines.md)
 - [MCP デバッグ手順](.claude/commands/mcp-debug.md)
 - [X68000 ソフトウェア索引](docs/x68k-usage/README.md)

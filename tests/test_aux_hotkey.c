@@ -76,6 +76,7 @@ int main(void) {
     /* 設定ファイル相当のホットキーはF12既定値を置き換え、XFの離上まで
      * ゲストへ正しい物理コードとして送る。 */
     const pal_hotkey_config_t config = {
+        .mouse_capture = "none",
         .disk_window = "ctrl+f10",
         .software_keyboard = "none",
         .xf = {"ctrl+f1", "none", "none", "none", "none"},
@@ -105,6 +106,7 @@ int main(void) {
     assert(g_key_bytes[3] == 0xD2);
 
     const pal_hotkey_config_t defaults = {
+        .mouse_capture = "none",
         .disk_window = "f12",
         .software_keyboard = "shift+f12",
         .xf = {"none", "none", "none", "none", "none"},

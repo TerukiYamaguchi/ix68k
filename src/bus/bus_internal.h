@@ -397,6 +397,7 @@ struct x68k_bus {
                       触らない（実チップは電池保持でCPU RESET線と無関係） */
     /* SCC (Z8530): 0xE98001-0xE98007 奇数アドレス */
     scc_t scc;
+    int mouse_release_requested;
     /* ADPCM(MSM6258) + PPI ポートC + OPM $1B */
     adpcm_t adpcm;
     /* OPM(YM2151) FM音源。$1B(CT1/CT2)は引き続きadpcmが独立追跡する（二重管理）。 */

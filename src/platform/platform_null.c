@@ -374,6 +374,13 @@ void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button
     g_mouse_ctx = ctx;
 }
 
+void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn, pal_mouse_capture_fn capture_fn) {
+    (void)relative_fn;
+    (void)capture_fn;
+}
+int pal_mouse_captured(void) { return 0; }
+void pal_mouse_release(void) {}
+
 void pal_mouse_inject_motion(int dx, int dy) {
     if (!g_mouse_position_fn)
         return;

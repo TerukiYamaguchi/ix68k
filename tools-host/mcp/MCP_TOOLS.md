@@ -792,7 +792,7 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `KEY SCAN <hex>` / `KEY DOWN <hex>` / `KEY UP <hex>` / `KEY CLEAR` | `OK` |
 | `KEY CHECK` | `OK 1` / `OK 0`（ノンブロッキング） |
 | `KEY WAIT <timeout_ms>` | `OK 1` / `ERR TIMEOUT` |
-| `MOUSE MOVE <dx> <dy>` / `MOUSE BUTTON <left> <right>` | `OK` |
+| `MOUSE MOVE <dx> <dy>` / `MOUSE BUTTON <left> <right>` | `OK` / `ERR NOTREADY mouse captured`（マウス捕捉中） |
 | `JOY SET <index> <hex>` / `JOY RELEASE <index>` | `OK` |
 | `PASTE <hexbytes>` | `OK` |
 | `KEY KBDSTATE` | `OK LED=<hex> BRIGHT=<hex> DELAY=<hex> RATE=<hex> TX=<送信バイト累計>` |

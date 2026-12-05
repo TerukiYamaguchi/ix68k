@@ -2419,6 +2419,20 @@ void x68k_bus_scc_mouse_button(x68k_bus_t *bus, int left, int right) {
     scc_mouse_button(&bus->scc, left, right);
 }
 
+int x68k_bus_take_mouse_release(x68k_bus_t *bus) {
+    int requested = bus->mouse_release_requested;
+    bus->mouse_release_requested = 0;
+    return requested;
+}
+
+void x68k_bus_scc_mouse_capture(x68k_bus_t *bus, int active) {
+    scc_mouse_capture(&bus->scc, active);
+}
+
+void x68k_bus_scc_mouse_relative(x68k_bus_t *bus, int dx, int dy) {
+    scc_mouse_relative(&bus->scc, dx, dy);
+}
+
 void x68k_bus_scc_mouse_enter(x68k_bus_t *bus) {
     scc_mouse_resync(&bus->scc);
 }
@@ -2590,6 +2604,7 @@ static uint8_t bus_iack(void *ctx, int level) {
 /* RESET 命令コールバック: XEiJ ioiReset() 相当 */
 static void bus_reset_peripheral(void *ctx) {
     x68k_bus_t *b = (x68k_bus_t *)ctx;
+    b->mouse_release_requested = 1;
     /* システムポート#5 ($E8E009) を既定値$00相当へ戻す。
      * IPLROMが起動シーケンスで改めて書き込むため、これは「最初の書込み
      * より前の状態」を定義するだけの安全側の既定値。 */

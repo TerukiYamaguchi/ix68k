@@ -854,6 +854,9 @@ void x68k_bus_mfp_usart_rx_clear(x68k_bus_t *bus);
  * から呼ぶ。実際の3バイト送出は WR5(RTS) 0→1 立ち上がり時（ROM側が駆動）。 */
 void x68k_bus_scc_mouse_position(x68k_bus_t *bus, int x, int y);
 void x68k_bus_scc_mouse_button(x68k_bus_t *bus, int left, int right);
+int x68k_bus_take_mouse_release(x68k_bus_t *bus);
+void x68k_bus_scc_mouse_capture(x68k_bus_t *bus, int active);
+void x68k_bus_scc_mouse_relative(x68k_bus_t *bus, int dx, int dy);
 /* ホストのカーソルがウィンドウに入った（platform 層から位置の更新の直後に呼ぶ） */
 void x68k_bus_scc_mouse_enter(x68k_bus_t *bus);
 

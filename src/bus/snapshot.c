@@ -190,6 +190,11 @@ x68k_bus_snapshot_t *x68k_bus_snapshot_create(const x68k_bus_t *bus,
         !snap->gvram || !snap->tvram || !snap->crtc_regs || !snap->sram || !snap->sp_ram)
         goto nomem_destroy;
     memcpy(snap->image, bus, sizeof(*snap->image));
+    snap->image->scc.capture_active = 0;
+    snap->image->scc.capture_dx = 0;
+    snap->image->scc.capture_dy = 0;
+    snap->image->scc.capture_rebase_pending = 0;
+    snap->image->mouse_release_requested = 0;
     memcpy(snap->ram, bus->ram, RAM_BUF_SIZE);
     if (bus->local_memory_size)
         memcpy(snap->local_memory, bus->local_memory, bus->local_memory_size);
@@ -335,6 +340,8 @@ void x68k_bus_snapshot_commit(x68k_bus_t *bus, const x68k_bus_snapshot_t *snap,
         mc68k_fpu_snapshot_restore(bus->fpu_cir, snap->fpu_cir);
     guest_clock_rebase_paused(&bus->guest_clock, snap->guest_mono_us);
     rtc_snapshot_rebase(&bus->rtc, snap->rtc_now);
+    scc_mouse_capture(&bus->scc, 0);
+    bus->mouse_release_requested = 1;
     scc_rebase_host_pos(&bus->scc);
     bus->mfp.chunk_active = 0;
     bus->mfp.synced_cycles = 0;

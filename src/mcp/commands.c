@@ -596,6 +596,10 @@ static void mcp_cmd_key_kbdstate(x68k_bus_t *bus, mcp_context_t *ctx, const char
 static void mcp_cmd_mouse_move(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
     (void)ctx;
+    if (pal_mouse_captured()) {
+        mcp_err(MCP_ERR_NOTREADY, "mouse captured");
+        return;
+    }
     char *endp;
     long dx = strtol(args, &endp, 10);
     long dy = (endp && *endp == ' ') ? strtol(endp + 1, NULL, 10) : 0;
@@ -606,6 +610,10 @@ static void mcp_cmd_mouse_move(x68k_bus_t *bus, mcp_context_t *ctx, const char *
 static void mcp_cmd_mouse_button(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
     (void)ctx;
+    if (pal_mouse_captured()) {
+        mcp_err(MCP_ERR_NOTREADY, "mouse captured");
+        return;
+    }
     char *endp;
     long left = strtol(args, &endp, 10);
     long right = (endp && *endp == ' ') ? strtol(endp + 1, NULL, 10) : 0;

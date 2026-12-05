@@ -65,6 +65,9 @@ typedef struct {
      * 前回送った位置。host_x/y との差分を ±127 で切って送り、余りは次の
      * パケットに回す。rel_synced=0 のときは次のパケットで sent=host に
      * そろえて 0 を送る（起動直後・WR2 書き込み後・スナップショット復元後）。 */
+    int capture_active;
+    int capture_dx, capture_dy;
+    int capture_rebase_pending;
     int sent_x, sent_y;
     uint8_t rel_synced;
 
@@ -102,6 +105,8 @@ void scc_rebase_host_pos(scc_t *scc);
  * （platformコールバック経由、main.cが橋渡し）。 */
 void scc_mouse_set_host_pos(scc_t *scc, int x, int y);
 void scc_mouse_button(scc_t *scc, int left, int right);
+void scc_mouse_capture(scc_t *scc, int active);
+void scc_mouse_relative(scc_t *scc, int dx, int dy);
 /* ホストのカーソルがウィンドウに入ったときに呼ぶ。相対モードでは外にいた間の
  * 移動を送らず、次のパケットで送信位置をそろえ直す。IOCS モードでは何もしない
  * （ゲストのカーソルがホストの位置へ合うのが本来の動作）。 */

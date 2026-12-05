@@ -110,6 +110,7 @@ void pal_key_set_us_layout(int is_us);
 /* ホスト側予約キーの設定。キー名は f1〜f24、修飾子は shift/ctrl/alt/gui、
  * "none" は無効。F13〜F17によるXF1〜XF5の直接入力はこの設定に関係なく有効。 */
 typedef struct {
+    const char *mouse_capture;
     const char *disk_window;
     const char *software_keyboard;
     const char *xf[5];
@@ -158,6 +159,11 @@ void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button
 /* MCP mouse_move/mouse_click から登録済みコールバック経由でマウスイベントを注入する。
  * dx/dyは相対移動量（MCPツールの外部インターフェースは変えない）。内部で仮想
  * ホスト座標へ加算してから位置コールバックを呼ぶ。 */
+typedef void (*pal_mouse_relative_fn)(void *ctx, int dx, int dy);
+typedef void (*pal_mouse_capture_fn)(void *ctx, int active);
+void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn, pal_mouse_capture_fn capture_fn);
+int pal_mouse_captured(void);
+void pal_mouse_release(void);
 void pal_mouse_inject_motion(int dx, int dy);
 void pal_mouse_inject_button(int left, int right);
 

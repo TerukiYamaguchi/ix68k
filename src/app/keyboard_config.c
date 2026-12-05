@@ -50,9 +50,10 @@ static void apply_profile(x68k_keyboard_config_t *cfg, const char *profile) {
 #endif
     }
     copy_value(cfg->profile, sizeof(cfg->profile), resolved);
-    copy_value(cfg->disk_window_hotkey, sizeof(cfg->disk_window_hotkey), "f12");
+    copy_value(cfg->disk_window_hotkey, sizeof(cfg->disk_window_hotkey), "none");
+    copy_value(cfg->mouse_capture_hotkey, sizeof(cfg->mouse_capture_hotkey), "f12");
     copy_value(cfg->software_keyboard_hotkey, sizeof(cfg->software_keyboard_hotkey),
-               "shift+f12");
+               "none");
     for (int i = 0; i < 5; i++)
         copy_value(cfg->xf_hotkey[i], sizeof(cfg->xf_hotkey[i]), "none");
     copy_value(cfg->kigou_hotkey, sizeof(cfg->kigou_hotkey), "none");
@@ -80,6 +81,8 @@ static void apply_profile(x68k_keyboard_config_t *cfg, const char *profile) {
 static void apply_value(x68k_keyboard_config_t *cfg, const char *key, const char *value) {
     if (strcmp(key, "layout") == 0)
         copy_value(cfg->layout, sizeof(cfg->layout), value);
+    else if (strcmp(key, "mouse_capture_hotkey") == 0)
+        copy_value(cfg->mouse_capture_hotkey, sizeof(cfg->mouse_capture_hotkey), value);
     else if (strcmp(key, "disk_window_hotkey") == 0)
         copy_value(cfg->disk_window_hotkey, sizeof(cfg->disk_window_hotkey), value);
     else if (strcmp(key, "software_keyboard_hotkey") == 0)

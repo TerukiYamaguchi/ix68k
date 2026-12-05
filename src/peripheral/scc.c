@@ -1,5 +1,6 @@
 #include "peripheral/scc.h"
 #include <string.h>
+#include <limits.h>
 
 /* IOCSのマウスカーソル座標ワーク（上位16bit=X、下位16bit=Y）。
  * XEiJ Z8530.java（MMUなし分岐）・実機ROM双方で確認済み。 */
@@ -191,7 +192,13 @@ static void scc_queue_relative_packet(scc_t *scc) {
 static void scc_wr5_write(scc_t *scc, uint8_t val) {
     uint8_t rts_now = (uint8_t)((val >> 1) & 1u);
     if (rts_now && !scc->rts_prev) {
-        if (scc_relative_mode(scc))
+        if (scc->capture_active) {
+            int dx = clamp_rel_delta(scc->capture_dx);
+            int dy = clamp_rel_delta(scc->capture_dy);
+            scc->capture_dx -= dx;
+            scc->capture_dy -= dy;
+            scc_queue_packet(scc, 0, dx, dy);
+        } else if (scc_relative_mode(scc))
             scc_queue_relative_packet(scc);
         else
             scc_queue_iocs_packet(scc);
@@ -428,6 +435,40 @@ void scc_rebase_host_pos(scc_t *scc) {
 void scc_mouse_set_host_pos(scc_t *scc, int x, int y) {
     scc->host_x = x;
     scc->host_y = y;
+    if (scc->capture_rebase_pending && scc_relative_mode(scc)) {
+        scc->sent_x = x;
+        scc->sent_y = y;
+        scc->rel_synced = 1;
+    }
+    scc->capture_rebase_pending = 0;
+}
+
+static int saturating_add(int a, int b) {
+    if (b > 0 && a > INT_MAX - b)
+        return INT_MAX;
+    if (b < 0 && a < INT_MIN - b)
+        return INT_MIN;
+    return a + b;
+}
+
+void scc_mouse_capture(scc_t *scc, int active) {
+    scc->capture_active = active != 0;
+    scc->capture_dx = 0;
+    scc->capture_dy = 0;
+    scc->rel_synced = 0;
+    scc->capture_rebase_pending = !active;
+    if (!active) {
+        scc->btn_left = 0;
+        scc->btn_right = 0;
+        scc_rebase_host_pos(scc);
+    }
+}
+
+void scc_mouse_relative(scc_t *scc, int dx, int dy) {
+    if (!scc->capture_active)
+        return;
+    scc->capture_dx = saturating_add(scc->capture_dx, dx);
+    scc->capture_dy = saturating_add(scc->capture_dy, dy);
 }
 
 void scc_mouse_button(scc_t *scc, int left, int right) {

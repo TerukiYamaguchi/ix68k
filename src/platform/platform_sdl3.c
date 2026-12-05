@@ -157,6 +157,12 @@ void pal_present_frame(const uint32_t *argb, int w, int h) {
      * ドロップダウンを重ねて描く。SDL_RenderPresentより前に行う必要がある。 */
     pal_linux_menu_draw_overlay();
 #endif
+    if (pal_mouse_captured() && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN)) {
+        char hint[100];
+        SDL_snprintf(hint, sizeof(hint), "Press %s to release mouse", sdl_input_capture_key_name());
+        SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
+        SDL_RenderDebugText(g_renderer, 12, 12, hint);
+    }
     SDL_RenderPresent(g_renderer);
     (void)h;
 }
@@ -178,7 +184,7 @@ void pal_poll_events(void) {
 #if !defined(__APPLE__) && !defined(_WIN32)
         /* Linux版メニュー（バー領域のクリック・ドロップダウン表示中の全入力）
          * 宛のイベントはここで処理し、ゲスト向けの以下のswitchには通さない。 */
-        if (pal_linux_menu_handle_event(&e))
+        if (!pal_mouse_captured() && pal_linux_menu_handle_event(&e))
             continue;
 #endif
 
@@ -251,13 +257,25 @@ void pal_poll_events(void) {
             sdl_input_mouse_resized();
             break;
 
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            sdl_input_retry_mouse_release();
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            pal_mouse_release();
+            break;
         case SDL_EVENT_MOUSE_MOTION:
-            sdl_input_mouse_motion((int)e.motion.x, (int)e.motion.y);
+            if (pal_mouse_captured())
+                sdl_input_mouse_relative(e.motion.xrel, e.motion.yrel);
+            else
+                sdl_input_mouse_motion((int)e.motion.x, (int)e.motion.y);
             break;
 
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
-            sdl_input_mouse_button();
+            if (pal_mouse_captured())
+                sdl_input_capture_button(e.button.button, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+            else
+                sdl_input_mouse_button();
             break;
 
         /* ジョイスティックのホットプラグ。SDL3 では

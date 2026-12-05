@@ -251,8 +251,9 @@ F11（フルスクリーン）とPause（NMI）は予約済みのため指定し
 profile = macbook_jp
 
 # profile既定値を上書きする例
-disk_window_hotkey = f12
-software_keyboard_hotkey = shift+f12
+mouse_capture_hotkey = f12
+disk_window_hotkey = none
+software_keyboard_hotkey = none
 xf1_hotkey = gui+f1
 kigou = ctrl+f6
 touroku = ctrl+f7

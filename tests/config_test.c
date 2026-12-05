@@ -173,13 +173,14 @@ int main(void) {
 
     FILE *keyboard_file = fopen("keyboard_config_test.cfg", "w");
     assert(keyboard_file);
-    fputs("xf1_hotkey = ctrl+f1\nkigou = ctrl+f6\nprofile = pc_us_keypad\n", keyboard_file);
+    fputs("xf1_hotkey = ctrl+f1\nkigou = ctrl+f6\nmouse_capture_hotkey = ctrl+f12\nprofile = pc_us_keypad\n", keyboard_file);
     fclose(keyboard_file);
     x68k_keyboard_config_t keyboard_cfg;
     x68k_keyboard_config_load("keyboard_config_test.cfg", "jis", &keyboard_cfg);
     assert(strcmp(keyboard_cfg.profile, "pc_us_keypad") == 0);
     assert(strcmp(keyboard_cfg.layout, "us") == 0);
-    assert(strcmp(keyboard_cfg.disk_window_hotkey, "f12") == 0);
+    assert(strcmp(keyboard_cfg.disk_window_hotkey, "none") == 0);
+    assert(strcmp(keyboard_cfg.mouse_capture_hotkey, "ctrl+f12") == 0);
     assert(strcmp(keyboard_cfg.xf_hotkey[0], "ctrl+f1") == 0);
     assert(strcmp(keyboard_cfg.xf_hotkey[1], "none") == 0);
     assert(strcmp(keyboard_cfg.kigou_hotkey, "ctrl+f6") == 0);

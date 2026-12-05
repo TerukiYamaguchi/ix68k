@@ -248,6 +248,14 @@ static void scc_mouse_position_cb(void *ctx, int x, int y) {
     x68k_bus_scc_mouse_position((x68k_bus_t *)ctx, x, y);
 }
 
+static void scc_mouse_relative_cb(void *ctx, int dx, int dy) {
+    x68k_bus_scc_mouse_relative((x68k_bus_t *)ctx, dx, dy);
+}
+
+static void scc_mouse_capture_cb(void *ctx, int active) {
+    x68k_bus_scc_mouse_capture((x68k_bus_t *)ctx, active);
+}
+
 static void scc_mouse_button_cb(void *ctx, int left, int right) {
     x68k_bus_scc_mouse_button((x68k_bus_t *)ctx, left, right);
 }
@@ -468,6 +476,7 @@ int main(int argc, char *argv[]) {
     pal_joystick_set_pad(0, cfg.joystick_pad[0]);
     pal_joystick_set_pad(1, cfg.joystick_pad[1]);
     pal_hotkey_config_t hotkey_config = {
+        .mouse_capture = keyboard_cfg.mouse_capture_hotkey,
         .disk_window = keyboard_cfg.disk_window_hotkey,
         .software_keyboard = keyboard_cfg.software_keyboard_hotkey,
         .xf = {keyboard_cfg.xf_hotkey[0], keyboard_cfg.xf_hotkey[1], keyboard_cfg.xf_hotkey[2],
@@ -543,6 +552,7 @@ int main(int argc, char *argv[]) {
         pal_log("MFP GPIP raster model: off (bit7/bit4 use read-phase approximation)\n");
     pal_key_set_callbacks(mfp_usart_rx_push_cb, mfp_usart_rx_clear_cb, bus);
     pal_mouse_set_callbacks(scc_mouse_position_cb, scc_mouse_button_cb, scc_mouse_enter_cb, bus);
+    pal_mouse_set_capture_callbacks(scc_mouse_relative_cb, scc_mouse_capture_cb);
     x68k_bus_scc_serial_set_carrier(bus, pal_serial_available()); /* DCD 相当 */
 
     if (cfg.rom_path[0]) {
@@ -784,6 +794,8 @@ int main(int argc, char *argv[]) {
         if (cfg.run_for_sec > 0 &&
             pal_get_ticks_us() - s_boot_time_us >= (uint64_t)cfg.run_for_sec * 1000000ULL)
             break;
+        if (x68k_bus_take_mouse_release(bus))
+            pal_mouse_release();
         pal_poll_events();
         type_pump(); /* -type 自動入力（メインループでも供給） */
 
@@ -1242,6 +1254,8 @@ int main(int argc, char *argv[]) {
          * 持ち込まず、単独ステップでは従来どおり画面を合成できるようにする。 */
         app_runtime_set_render_enabled(1);
         mcp_tick(bus);
+        if (x68k_bus_take_mouse_release(bus))
+            pal_mouse_release();
 
         /* hard overload再現専用。描画を省略しても残るホスト負荷を
          * 加えるため、render_enabledの内側には置かない。 */
