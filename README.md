@@ -11,7 +11,7 @@ ix68kは、X68000ソフトウェアを動かすだけでなく、X68000向けソ
 - macOS（開発に使用）、Windows、Linux（Ubuntu）で動作します。
 - X68000用ソフトウェアを新規に開発するための強力なデバッグ・開発機能を搭載しています。
 - 対応 CPU は 68000/68030/68EC030/68040/68060 です。MMU、FPU（68881/68882/内蔵）にも対応しています。
-- FDD、SCSI-HD、MO ドライブ、CD-ROM に対応しています。ディスクイメージは、FDD が XDF、SCSI-HD が HDS、CD-ROM が CloneCD（`.ccd` と `.img`）に対応しています。
+- FDD、SCSI-HD、MO ドライブ、CD-ROM に対応しています。ディスクイメージは、FDD が XDF、SCSI-HD が HDS、CD-ROM が CloneCD（`.ccd` と `.img`）と ISO（`.iso`）に対応しています。
 - 男弾（XSP＋ZMUSIC＋PCM8A）、mint、NetBSD（MC68030/MC68060 モード）が動きます。
 - [MCPサーバー](tools-host/mcp/MCP_TOOLS.md)を介し、Claude CodeやCodexなどのAIエージェントから画面・キーボード・ディスクを操作できます。IOCSの`_B_PUTC`と`_B_PRINT`をフックし、ソフトウェアが表示する文字をエージェント側が読めるテキストイベントとして取得できます。HIOCS.XやIOCS.Xが常駐していると出力が`TRAP #15`を通らなくなりますが、各ドライバの`_B_PUTC`本体へ採取点を自動で張るため（設定`text_auto_probe`、既定で有効）、そのまま取得できます。入力系の`_B_KEYINP`、`_B_KEYSNS`、`_B_SFTSNS`もフック／監視し、キー入力待ちを検出してエージェント側から文字・キー入力を送れます。
 - `TEXT_PROBE`により、ゲームやNetBSDなどIOCSコールを使わずVRAM／BGTEXTへ直接書き込むプログラムでも、対応プロファイルを作成してソフトウェア固有の文字出力をエージェントが取得できます。
@@ -125,22 +125,40 @@ macOS、Linux、Windows、ヘッドレス版、テスト、設定ファイルを
 ## 参考文献
 
 実装・検証では、次の資料およびプロジェクトを主に参照しています。
+和書には、国立国会図書館の蔵書検索サービスである
+[NDLサーチ](https://ndlsearch.ndl.go.jp/)の書誌ページへのリンクを付けています。
+そのうち一部は、国立国会図書館デジタルコレクションの送信サービス対象です。
+NDLサーチの書誌ページから、デジタルコレクションでの閲覧可否を確認できます。
 
 - 桑野雅彦著『Inside X68000』，ソフトバンク
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002172494)）
 - 桑野雅彦著『Outside X68000』，ソフトバンク
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002244522)）
 - 桑野雅彦著『X68030 Inside/Out』，ソフトバンク
-- BEEPs著『X040turbo A Story of Making "After X68030"』，ソフトバンク
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002325793)）
+- BEEPs著『X68/040turbo: A Story of Making "After X68030"』，ソフトバンク
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002333377)）
 - シャープ『X68030 Human68k Ver 3.0 ユーザーズマニュアル』
 - シャープ『X68030 日本語入力・辞書ユーティリティ ユーザーズマニュアル』
 - シャープ『X68030 X-BASIC Ver 2.0 ユーザーズリファレンス』
 - シャープ『X68000 C COMPILER PRO-68K ver2.0 プログラマーズマニュアル』
 - シャープ『X68000 C COMPILER PRO-68K ver2.0 アセンブラマニュアル』
-- 『X68k Programming Series #0: X680x0 Develop. & libc II』、
-  『#1: X680x0 Develop. Vol. 1 Programmer's Guide / Vol. 2 Reference』、
+- 『X68k Programming Series #0: X680x0 Develop. & libc II』
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002366723)）、
+  『#1: X680x0 Develop. Vol. 1 Programmer's Guide / Vol. 2 Reference』
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002351268)）、
   『#2: X680x0 libc Vol. 1 User's Reference / Vol. 2 Programmer's Reference』
-- Motorola / Freescale Semiconductor、M68000 Family Programmer's Reference Manual、
-  M68000、MC68010、MC68020、MC68030、MC68040、MC68060、MC68881、MC68882、
-  MC68EC030 の各 User's Manual / Data Sheet
+  （[NDLサーチ](https://ndlsearch.ndl.go.jp/books/R100000002-I000002258621)）
+- Motorola / Freescale Semiconductor、
+  [M68000 Family Programmer's Reference Manual](https://www.nxp.com/docs/en/reference-manual/M68000PRM.pdf)、
+  [M68000](https://www.nxp.com/docs/en/data-sheet/M68000UM.pdf)、MC68010、
+  [MC68020](https://www.nxp.com/docs/en/data-sheet/MC68020UM.pdf)、
+  [MC68030](https://www.nxp.com/docs/en/reference-manual/MC68030UM.pdf)、
+  [MC68040](https://www.nxp.com/docs/en/reference-manual/MC68040UM.pdf)、
+  [MC68060](https://www.nxp.com/docs/en/data-sheet/MC68060UM.pdf)、
+  [MC68881 / MC68882](https://www.nxp.com/docs/en/reference-manual/MC68881UM.pdf)、
+  [MC68EC030](https://www.nxp.com/docs/en/reference-manual/MC68EC030UM.pdf)
+  の各 User's Manual / Data Sheet
 - Hitachi HD63450 DMA Controller Data Sheet、NEC µPD72065B FDC Data Sheet
 - Ricoh RP5C01 / RP5C15 Application Manual、RP5C15 Data Sheet
 - [Data Crystal: X68k/Assembler](https://datacrystal.tcrf.net/wiki/X68k/Assembler)、
