@@ -554,7 +554,8 @@ int main(int argc, char *argv[]) {
     if (!s_mfp_gpip_raster_enabled)
         pal_log("MFP GPIP raster model: off (bit7/bit4 use read-phase approximation)\n");
     pal_key_set_callbacks(mfp_usart_rx_push_cb, mfp_usart_rx_clear_cb, bus);
-    pal_mouse_set_callbacks(scc_mouse_position_cb, scc_mouse_button_cb, scc_mouse_enter_cb, bus);
+    pal_mouse_set_callbacks(scc_mouse_position_cb, scc_mouse_button_cb, scc_mouse_enter_cb,
+                            bus);
     pal_mouse_set_capture_callbacks(scc_mouse_relative_cb, scc_mouse_capture_cb);
     x68k_bus_scc_serial_set_carrier(bus, pal_serial_available()); /* DCD 相当 */
 
@@ -1088,11 +1089,9 @@ int main(int argc, char *argv[]) {
             }
 
             /* V-DISP(ch6)/Timer A(ch13)は垂直映像期間終了時に発火する。
-             * ラスターが有効なフレームでは垂直映像期間終了の瞬間に
-             * crtc_raster_emit_line() 内部から発火済みなので、
-             * ラスター無効時のみ、従来どおりフレーム末尾で発火させる二段構え。 */
-            if (!x68k_bus_crtc_raster_valid(bus))
-                x68k_bus_mfp_vdisp_tick(bus);
+             * 通常は垂直映像期間終了の瞬間に crtc_raster_emit_line() 内部から
+             * 発火済み。そうでないフレームだけ末尾で発火させる。 */
+            x68k_bus_crtc_raster_frame_end(bus);
             {
                 unsigned gfx_writes, text_writes;
                 x68k_bus_take_raster_palette_writes(bus, &gfx_writes, &text_writes);
@@ -1245,7 +1244,7 @@ int main(int argc, char *argv[]) {
         int rendered_this_frame = app_runtime_render_enabled();
         if (rendered_this_frame) {
             if (dbg_is_paused() || !app_runtime_raster_sync_enabled() ||
-                !x68k_bus_crtc_raster_valid(bus)) {
+                !x68k_bus_crtc_raster_row_mapped(bus)) {
                 x68k_compose_frame(bus, s_app.framebuf, s_app.native_w, s_app.native_h);
             }
             pal_present_frame(s_app.framebuf, s_app.native_w, s_app.native_h);

@@ -50,6 +50,132 @@ static int drive_frame(x68k_bus_t *b, int cycles_per_frame, int chunk, int lines
     return total;
 }
 
+/* 1ラスタずつ1フレーム進め、V-DISP割り込み(GPIP4)とTimer Aの発火回数を確認する。
+ * 戻り値はGPIP bit4の立ち下がり回数。 */
+static int run_vdisp_frame(x68k_bus_t *b, int display_h) {
+    const int cycles_per_line = 100;
+    const uint8_t ta_start = 100;
+    int lines_per_frame = (((int)b->crtc_regs[8] << 8) | b->crtc_regs[9]) + 1;
+    int falls = 0, irqs = 0, prev = 0;
+
+    b->mfp.ta = ta_start;
+    x68k_bus_crtc_raster_frame_start(b, cycles_per_line * lines_per_frame, display_h);
+    for (int i = 0; i < lines_per_frame; i++) {
+        int lines[64];
+        mfp_ch_pending_clear(&b->mfp, MFP_CH_GPIP4);
+        x68k_bus_crtc_raster_advance(b, cycles_per_line, lines, 64);
+        irqs += mfp_ch_pending_test(&b->mfp, MFP_CH_GPIP4) != 0;
+        int high = (mfp_reg_read8(b, 0xE88001u) & 0x10u) != 0u;
+        falls += prev && !high;
+        prev = high;
+    }
+    mfp_ch_pending_clear(&b->mfp, MFP_CH_GPIP4);
+    x68k_bus_crtc_raster_frame_end(b);
+    irqs += mfp_ch_pending_test(&b->mfp, MFP_CH_GPIP4) != 0;
+    assert(irqs == 1);
+    assert(b->mfp.ta == ta_start - 1);
+    return falls;
+}
+
+/* J: 表示期間が表示高さの整数倍でないモード（Issue #13）と R07==R04 */
+static void test_vdisp_modes(void) {
+    static const struct {
+        uint16_t r04, r05, r06, r07;
+        int display_h;
+    } modes[] = {
+        {259, 2, 16, 256, 512}, /* CRTMOD 9 */
+        {259, 2, 16, 256, 256}, /* CRTMOD 11 */
+        {567, 5, 72, 520, 256}, /* 320x224 */
+        {566, 16, 54, 566, 512} /* R07==R04 */
+    };
+    for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
+        x68k_bus_t *b = x68k_bus_create();
+        assert(b != NULL);
+        set_crtc_reg(b, 4, modes[i].r04);
+        set_crtc_reg(b, 5, modes[i].r05);
+        set_crtc_reg(b, 6, modes[i].r06);
+        set_crtc_reg(b, 7, modes[i].r07);
+        b->mfp.ierb |= 0x40u; /* GPIP4/V-DISP */
+        b->mfp.imrb |= 0x40u;
+        b->mfp.tacr = 0x08u; /* Timer A イベントカウント */
+
+        int ends_in_frame = modes[i].r07 < modes[i].r04;
+        for (int frame = 0; frame < 3; frame++) {
+            int falls = run_vdisp_frame(b, modes[i].display_h);
+            assert(x68k_bus_crtc_raster_valid(b) == 1);
+            /* R07==R04は次フレーム先頭でLOWになるため、フレーム内の立ち下がりは無い */
+            assert(falls == (ends_in_frame ? 1 : 0));
+        }
+
+        /* 境界の bit4。同じ走査位置で繰り返し読んでも変化しない */
+        const struct {
+            int line, high;
+        } edges[] = {
+            {modes[i].r06, 0}, {modes[i].r06 + 1, 1}, {modes[i].r07, 1}, {modes[i].r07 + 1, 0}};
+        for (size_t e = 0; e < sizeof(edges) / sizeof(edges[0]); e++) {
+            b->crtc.raster.line = edges[e].line;
+            for (int n = 0; n < 32; n++)
+                assert(((mfp_reg_read8(b, 0xE88001u) & 0x10u) != 0u) == edges[e].high);
+        }
+        x68k_bus_destroy(b);
+    }
+
+    /* 不正な垂直設定でも V-DISP はフレーム末尾で1回 */
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+    b->mfp.ierb |= 0x40u;
+    b->mfp.imrb |= 0x40u;
+    x68k_bus_crtc_raster_frame_start(b, 10000000 / 60, 512);
+    int lines[64];
+    x68k_bus_crtc_raster_flush(b, lines, 64);
+    assert(!mfp_ch_pending_test(&b->mfp, MFP_CH_GPIP4));
+    x68k_bus_crtc_raster_frame_end(b);
+    assert(mfp_ch_pending_test(&b->mfp, MFP_CH_GPIP4));
+    x68k_bus_destroy(b);
+}
+
+/* K: CRTMOD 11 の走査線数で R09 一致(bit6/ch14)が決まる。R02=0 で bit7 は代替動作のまま
+ * でも bit4 は走査線に従う。CRTMOD 18 は行対応不可でもタイミング有効。 */
+static void test_raster_compare_and_mode18(void) {
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+    set_crtc_reg(b, 0, 0x25);
+    set_crtc_reg(b, 1, 0x01);
+    set_crtc_reg(b, 2, 0x00);
+    set_crtc_reg(b, 3, 0x20);
+    set_crtc_reg(b, 4, 259);
+    set_crtc_reg(b, 5, 2);
+    set_crtc_reg(b, 6, 16);
+    set_crtc_reg(b, 7, 256);
+    b->mfp.iera |= 0x40u;
+    b->mfp.imra |= 0x40u;
+
+    const int r09_values[] = {259, 260};
+    for (size_t i = 0; i < 2; i++) {
+        set_crtc_reg(b, 9, (uint16_t)r09_values[i]);
+        mfp_ch_pending_clear(&b->mfp, MFP_CH_RASTER);
+        x68k_bus_crtc_raster_frame_start(b, 26000, 256);
+        int lines[64];
+        x68k_bus_crtc_raster_flush(b, lines, 64);
+        int in_range = r09_values[i] <= 259;
+        assert((mfp_ch_pending_test(&b->mfp, MFP_CH_RASTER) != 0) == in_range);
+        assert(((mfp_reg_read8(b, 0xE88001u) & 0x40u) == 0u) == in_range);
+    }
+    b->crtc.raster.line = 100;
+    for (int n = 0; n < 32; n++)
+        assert((mfp_reg_read8(b, 0xE88001u) & 0x10u) != 0u);
+
+    /* CRTMOD 18 相当: 表示期間424ラスタ、表示高さ848 */
+    set_crtc_reg(b, 4, 464);
+    set_crtc_reg(b, 5, 7);
+    set_crtc_reg(b, 6, 32);
+    set_crtc_reg(b, 7, 456);
+    x68k_bus_crtc_raster_frame_start(b, 10000000 / 60, 848);
+    assert(x68k_bus_crtc_raster_valid(b) == 1);
+    assert(x68k_bus_crtc_raster_row_mapped(b) == 0);
+    x68k_bus_destroy(b);
+}
+
 int main(void) {
     x68k_bus_t *b = x68k_bus_create();
     assert(b != NULL);
@@ -96,10 +222,15 @@ int main(void) {
         x68k_bus_crtc_raster_frame_start(e, 10000000 / 60, 512);
         assert(x68k_bus_crtc_raster_valid(e) == 0);
 
-        /* vdisp_linesがdisplay_hの非整数倍 */
+        /* vdisp_linesがdisplay_hの非整数倍: タイミングは有効、行対応は不可 */
         setup_standard_crtc(e); /* vdisp_lines=512 */
         x68k_bus_crtc_raster_frame_start(e, 10000000 / 60, 300);
-        assert(x68k_bus_crtc_raster_valid(e) == 0);
+        assert(x68k_bus_crtc_raster_valid(e) == 1);
+        assert(x68k_bus_crtc_raster_row_mapped(e) == 0);
+        assert(x68k_bus_crtc_raster_display_row(e, 41) == -1);
+        int lines[64];
+        x68k_bus_crtc_raster_flush(e, lines, 64);
+        assert(e->crtc.raster.y_latched == 0);
 
         x68k_bus_destroy(e);
     }
@@ -178,6 +309,8 @@ int main(void) {
     }
 
     x68k_bus_destroy(b);
+    test_vdisp_modes();
+    test_raster_compare_and_mode18();
     printf("crtc_raster_test: OK\n");
     return 0;
 }

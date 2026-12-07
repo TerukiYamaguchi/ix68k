@@ -9,13 +9,14 @@
  * 判定のみに専念する。
  */
 typedef struct {
-    int line;             /* 現在の絶対ラスタ番号 0..lines_per_frame-1（0 = 垂直同期開始） */
-    int lines_per_frame;  /* R04+1 由来。異常時は567（31.5kHz標準相当） */
-    int vdisp_start;      /* 垂直映像期間開始ラスタ = R06+1 */
-    int vdisp_lines;      /* 映像期間のラスタ数 = R07 - R06 */
-    int dup;              /* ラスタ2度読み係数 1 or 2（vdisp_lines / 表示高さ） */
-    int display_h;        /* このフレームの表示高さ（frame_start で確定） */
-    int valid;            /* 1 = ラスタ同期描画に使える。0 = 従来の一括合成へフォールバック */
+    int line;            /* 現在の絶対ラスタ番号 0..lines_per_frame-1（0 = 垂直同期開始） */
+    int lines_per_frame; /* R04+1 由来。異常時は567（31.5kHz標準相当） */
+    int vdisp_start;     /* 垂直映像期間開始ラスタ = R06+1 */
+    int vdisp_lines;     /* 映像期間のラスタ数 = R07 - R06 */
+    int dup;             /* ラスタ2度読み係数 1 or 2（vdisp_lines / 表示高さ） */
+    int display_h;       /* このフレームの表示高さ（frame_start で確定） */
+    int valid;           /* 1 = R04-R07の垂直タイミングが妥当（走査線・V-DISPの基準に使う） */
+    int row_mapped;      /* 1 = validかつ表示期間が表示高さの1倍か2倍（ラスタ同期描画に使う） */
     int cycles_per_frame; /* このフレームのCPUサイクル数（cpu_hz/60） */
     int cycle_in_frame;   /* フレーム先頭からの累積CPUサイクル */
 

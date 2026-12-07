@@ -991,7 +991,7 @@ static void crtc_raster_emit_line(x68k_bus_t *bus, int line) {
         x68k_bus_crtc_raster_copy(bus);
 
     x68k_raster_t *raster = &bus->crtc.raster;
-    if (raster->valid && line == raster->vdisp_start) {
+    if (raster->row_mapped && line == raster->vdisp_start) {
         uint16_t r11 = ((uint16_t)bus->crtc_regs[0x16] << 8) | bus->crtc_regs[0x17];
         raster->tx_y_zero = (int)(r11 & 0x3FFu);
         for (int i = 0; i < 4; i++) {
@@ -1038,18 +1038,22 @@ void x68k_bus_crtc_raster_frame_start(x68k_bus_t *bus, int cycles_per_frame, int
     int vdisp_start = (int)r06 + 1;
     int vdisp_lines = (int)r07 - (int)r06;
 
-    int valid = display_h > 0 && r05 < r06 && r06 < r07 && r07 <= r04 &&
-                lines_per_frame >= 200 && lines_per_frame <= 1200 &&
-                (vdisp_lines == display_h || vdisp_lines == display_h * 2);
+    /* V-DISPのタイミングは表示高さと無関係に決まる。15kHzや独自解像度では
+     * 表示期間が表示高さの整数倍にならないため、描画の行対応とは別に判定する。 */
+    int valid = r05 < r06 && r06 < r07 && r07 <= r04 && lines_per_frame >= 200 &&
+                lines_per_frame <= 1200;
+    int row_mapped =
+        valid && display_h > 0 && (vdisp_lines == display_h || vdisp_lines == display_h * 2);
 
     raster->display_h = display_h;
     raster->cycles_per_frame = cycles_per_frame;
     raster->valid = valid ? 1 : 0;
+    raster->row_mapped = row_mapped ? 1 : 0;
     if (valid) {
         raster->lines_per_frame = lines_per_frame;
         raster->vdisp_start = vdisp_start;
         raster->vdisp_lines = vdisp_lines;
-        raster->dup = vdisp_lines / display_h;
+        raster->dup = row_mapped ? vdisp_lines / display_h : 1;
     } else {
         raster->lines_per_frame = CRTC_DEFAULT_LINES_PER_FRAME;
         raster->vdisp_start = 0;
@@ -1114,7 +1118,7 @@ int x68k_bus_crtc_raster_flush(x68k_bus_t *bus, int *out_lines, int max_lines) {
  * の中間ラスタなら -1。 */
 int x68k_bus_crtc_raster_display_row(const x68k_bus_t *bus, int line) {
     const x68k_raster_t *raster = &bus->crtc.raster;
-    if (!raster->valid)
+    if (!raster->row_mapped)
         return -1;
     int rel = line - raster->vdisp_start;
     if (rel < 0 || rel >= raster->vdisp_lines)
@@ -1128,6 +1132,17 @@ int x68k_bus_crtc_raster_display_row(const x68k_bus_t *bus, int line) {
 
 int x68k_bus_crtc_raster_valid(const x68k_bus_t *bus) {
     return bus->crtc.raster.valid;
+}
+
+int x68k_bus_crtc_raster_row_mapped(const x68k_bus_t *bus) {
+    return bus->crtc.raster.row_mapped;
+}
+
+void x68k_bus_crtc_raster_frame_end(x68k_bus_t *bus) {
+    const x68k_raster_t *raster = &bus->crtc.raster;
+    /* R07==R04では表示終了ラスタが走査範囲の外になり、ラスタ到達では発火しない。 */
+    if (!raster->valid || raster->vdisp_start + raster->vdisp_lines >= raster->lines_per_frame)
+        x68k_bus_mfp_vdisp_tick(bus);
 }
 
 int x68k_bus_get_dot_width_units(const x68k_bus_t *bus) {

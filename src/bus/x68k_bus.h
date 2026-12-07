@@ -373,9 +373,14 @@ int x68k_bus_crtc_raster_flush(x68k_bus_t *bus, int *out_lines, int max_lines);
  * 中間ラスタなら -1 を返す。 */
 int x68k_bus_crtc_raster_display_row(const x68k_bus_t *bus, int line);
 
-/* ラスタ同期描画に使えるフレームか（0ならR04-R07が不正、呼び出し側は従来の
- * 一括合成へフォールバックする）。 */
+/* R04-R07の垂直タイミングが妥当なフレームか。 */
 int x68k_bus_crtc_raster_valid(const x68k_bus_t *bus);
+
+/* ラスタ同期描画に使えるフレームか（0なら呼び出し側は一括合成へフォールバックする）。 */
+int x68k_bus_crtc_raster_row_mapped(const x68k_bus_t *bus);
+
+/* フレーム末尾のflush後に呼ぶ。ラスタ到達で発火しないフレームのV-DISPを発火する。 */
+void x68k_bus_crtc_raster_frame_end(x68k_bus_t *bus);
 
 /*
  * GVRAM カラーモード。一次情報はビデオコントローラ R0（$E82400）の bit2-0（GrMM）で、
