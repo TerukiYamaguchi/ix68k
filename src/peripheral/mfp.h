@@ -137,6 +137,11 @@ void mfp_reg_write8(x68k_bus_t *b, uint32_t addr, uint8_t val);
  *      pending状態を電源投入相当のゼロへ戻す。 ---- */
 void mfp_reset(x68k_bus_t *b);
 
+/* 電源投入・RESET後の Timer A の初期値(TADR)とカウンタ。起動処理はTACRをイベントカウントに
+ * するだけでTADRを書かないため、0だと最初の_VDISPSTが最大256フレーム遅れる。
+ * 『Inside X68000』図13の、Human68k起動後の実測値($01)に合わせる。 */
+#define MFP_TIMER_A_RESET_COUNT 1u
+
 /* ---- IACKでチャンネル ch のベクタを引き渡すときのMFP内部状態更新（実体は
  *      mfp.c）。bus_iack()のMFP 8分岐から呼ぶ。IPRの該当ビットを"0"に戻し、
  *      S=1（ソフトウェアEOI）のときだけISRの該当ビットを"1"にする。 ---- */

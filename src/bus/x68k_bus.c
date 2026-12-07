@@ -1650,6 +1650,8 @@ x68k_bus_t *x68k_bus_create(void) {
     /* ix68k は起動時点で前面電源スイッチがONの状態からIPLを実行する。GPIP2を
      * LOWにしておかないと、RTC通常時(GPIP0=HIGH)のIPLROMXVは電源ON待ちへ入る。 */
     b->mfp.gpip2_level = 0u;
+    b->mfp.tadr = MFP_TIMER_A_RESET_COUNT;
+    b->mfp.ta = MFP_TIMER_A_RESET_COUNT;
     b->super_area_limit = 0x2000u; /* $E86001 エリアセット既定値0相当（XEiJ初期値と一致） */
     b->fdc.num_drives = 2;         /* X68000 標準搭載ドライブ数 */
     b->fdc.bus = b;                /* DMAC ch0汎用エンジン呼び出し用の自己参照 */

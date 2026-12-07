@@ -229,8 +229,8 @@ void mfp_reset(x68k_bus_t *b) {
     m->tb_frac = 0;
     m->aer = 0;
     m->tacr = 0;
-    m->tadr = 0;
-    m->ta = 0;
+    m->tadr = MFP_TIMER_A_RESET_COUNT;
+    m->ta = MFP_TIMER_A_RESET_COUNT;
     m->ch_pending = 0;
     m->usart_rx_armed = 0;
     memset(m->usart_rx_fifo, 0, sizeof(m->usart_rx_fifo));

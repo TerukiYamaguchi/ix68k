@@ -176,6 +176,26 @@ static void test_raster_compare_and_mode18(void) {
     x68k_bus_destroy(b);
 }
 
+/* L: 起動順（TACRだけ設定し、後でTADRを書く）でも最初のV-DISPでTimer Aが割り込む。
+ * 電源投入後と RESET 後の両方（Issue #13） */
+static void test_timer_a_initial_count(void) {
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+    for (int pass = 0; pass < 2; pass++) {
+        mfp_reg_write8(b, 0xE88019u, 0x08u); /* TACR: イベントカウント */
+        mfp_reg_write8(b, 0xE8801Fu, 1u);    /* TADR（_VDISPST count=1 相当） */
+        b->mfp.iera |= 0x20u;                /* Timer A */
+        b->mfp.imra |= 0x20u;
+        assert(!mfp_ch_pending_test(&b->mfp, MFP_CH_TIMER_A));
+        x68k_bus_mfp_vdisp_tick(b);
+        assert(mfp_ch_pending_test(&b->mfp, MFP_CH_TIMER_A));
+
+        b->mfp.ta = 100;
+        mfp_reset(b);
+    }
+    x68k_bus_destroy(b);
+}
+
 int main(void) {
     x68k_bus_t *b = x68k_bus_create();
     assert(b != NULL);
@@ -311,6 +331,7 @@ int main(void) {
     x68k_bus_destroy(b);
     test_vdisp_modes();
     test_raster_compare_and_mode18();
+    test_timer_a_initial_count();
     printf("crtc_raster_test: OK\n");
     return 0;
 }
