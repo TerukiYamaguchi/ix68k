@@ -1,38 +1,39 @@
 # ix68k
 
-SHARP製パーソナルワークステーション X68000 のエミュレータです。Intelligent X68000 を目指す ix68k です。MC68000 コアには
-[cmc68000](https://github.com/TerukiYamaguchi/cmc68000) を Git サブモジュールとして使用しています。
+SHARP製パーソナルワークステーションX68000のエミュレータで、「Intelligent X68000」を目指しています。MC68000コアには
+[cmc68000](https://github.com/TerukiYamaguchi/cmc68000)をGitサブモジュールとして使用しています。
 
-ix68kは、X68000ソフトウェアを動かすだけでなく、X68000向けソフトウェアを開発し、自動化し、問題を調査するための環境です。
+ix68kは、X68000用ソフトウェアを動かすだけでなく、開発し、自動化し、問題を調査するための環境です。
 
 ## ix68kの特徴
 
 - X68000用ソフトウェアを実行できます。
 - macOS（開発に使用）、Windows、Linux（Ubuntu）で動作します。
 - X68000用ソフトウェアを新規に開発するための強力なデバッグ・開発機能を搭載しています。
-- 対応 CPU は 68000/68030/68EC030/68040/68060 です。MMU、FPU（68881/68882/内蔵）にも対応しています。
-- FDD、SCSI-HD、MO ドライブ、CD-ROM に対応しています。ディスクイメージは、FDD が XDF、SCSI-HD が HDS、CD-ROM が CloneCD（`.ccd` と `.img`）と ISO（`.iso`）に対応しています。
-- 男弾（XSP＋ZMUSIC＋PCM8A）、mint、NetBSD（MC68030/MC68060 モード）が動きます。
+- 対応CPUは68000/68030/68EC030/68040/68060です。MMU、FPU（68881/68882/内蔵）にも対応しています。
+- FDD、SCSI-HD、MOドライブ、CD-ROMに対応しています。ディスクイメージは、FDDがXDF、SCSI-HDがHDS、CD-ROMがCloneCD（`.ccd`と`.img`）とISO（`.iso`）に対応しています。
+- 男弾（XSP＋ZMUSIC＋PCM8A）、mint、NetBSD（MC68030/MC68060モード）が動きます。
 - [MCPサーバー](tools-host/mcp/MCP_TOOLS.md)を介し、Claude CodeやCodexなどのAIエージェントから画面・キーボード・ディスクを操作できます。IOCSの`_B_PUTC`と`_B_PRINT`をフックし、ソフトウェアが表示する文字をエージェント側が読めるテキストイベントとして取得できます。HIOCS.XやIOCS.Xが常駐していると出力が`TRAP #15`を通らなくなりますが、各ドライバの`_B_PUTC`本体へ採取点を自動で張るため（設定`text_auto_probe`、既定で有効）、そのまま取得できます。入力系の`_B_KEYINP`、`_B_KEYSNS`、`_B_SFTSNS`もフック／監視し、キー入力待ちを検出してエージェント側から文字・キー入力を送れます。
 - `TEXT_PROBE`により、ゲームやNetBSDなどIOCSコールを使わずVRAM／BGTEXTへ直接書き込むプログラムでも、対応プロファイルを作成してソフトウェア固有の文字出力をエージェントが取得できます。
-- それでも取得できない場合は、スクリーンショットを取得して、文字をパターンマッチングして取得します（半角英数のみ）。
-- GUI版に加え、自動テストやMCP操作に使えるヘッドレス版をビルドできます。人間以外の X68000 ユーザーにもおすすめです。
+- それでも取得できない場合は、スクリーンショット上の文字をパターンマッチングで読み取ります（半角英数のみ）。
+- GUI版に加え、自動テストやMCP操作に使えるヘッドレス版をビルドできます。人間以外のX68000ユーザーにもおすすめです。
 - （ほぼ）C99とSDL3だけあればビルドできます。
 - ホスト上の`m68k-xelf-gcc`と`elf2x68k`で`.X`形式の実行ファイルをクロスビルドできます（[クロスビルド](docs/x68k-usage/development/cross_build.md)）。X68000上のGCC.Xでのネイティブビルドにも対応しています（[ネイティブビルド](docs/x68k-usage/development/native_build.md)）。
 - `HOSTDRV.SYS`により、ホスト側の作業ディレクトリをHuman68k側のドライブとして共有できます。MCPからは、稼働中のエミュレータとホストの間でファイルを1本ずつ転送するHOSTFILEも使えます（[ホストとゲストのファイル転送](docs/x68k-usage/guide/file_transfer.md)）。
-- ディスクイメージを操作（フォーマット、ホスト側からのファイルの読み書き、fsck）する hu68disk を同梱しています。
+- ディスクイメージを操作（フォーマット、ホスト側からのファイルの読み書き、fsck）するhu68diskを同梱しています。
   XDF／HDSイメージに対して、`list`・`copy`・`del`・`extract`・`mkdir`・`rmdir`・`attr`・`mkfs`・`fsck`をコマンドラインから実行できます（[hu68disk](tools-host/hu68disk/README.md)）。
 - エージェントから操作できるテキストエディタGhostED（GED.X）を同梱しています。
-- **強力なデバッグ機能**: ブレークポイント、値変化ウォッチポイント、例外ブレーク、ステップ実行をサポートしています。
+- デバッグ機能として、ブレークポイント、値変化ウォッチポイント、例外ブレーク、ステップ実行をサポートしています。
 - プログラムカウンタの履歴をリングバッファに記録するPCRING、汎用レジスタの履歴を記録するREGRING、例外の履歴を記録するFAULTRINGがあります。
-- ORI.B #$00,D0（命令コード$0000）を検出した時にログを出力するBADORI（XEiJ（STUDIO KAMADA）を参考にしました）、アドレスではなさそうな値（上位8ビットが$04〜$FE）がアドレスレジスタに代入された時にログを出力するBADMOVEAなどがあります。
-- Human68k のエラー表示（白帯）を検出して実行を停止するWHITEBANDがあり、エラーが出た瞬間の状態をそのまま調べられます。
+- ORI.B #$00,D0（命令コード$0000）を検出した時にログを出力するBADORI（STUDIO KAMADAのXEiJを参考にしました）、アドレスではなさそうな値（上位8ビットが$04〜$FE）がアドレスレジスタに代入された時にログを出力するBADMOVEAなどがあります。
+- Human68kのエラー表示（白帯）を検出して実行を停止するWHITEBANDがあり、エラーが出た瞬間の状態をそのまま調べられます。
 - 性能チューニング用に、指定した2つのPC間の仮想CPUサイクル数を測る`performance_counter`があります。ホスト負荷に依存しないので、最適化前後の比較に使えます。
-- 上記機能を AI エージェントから使うことで、X68000 用プログラムの作成、デバッグを自律的に行えます（この辺が Intelligent）。
+- 上記の機能をAIエージェントから使うことで、X68000用ソフトウェアの作成やデバッグを自律的に行えます（この辺がIntelligent）。
 
-自動化、デバッグ機能の詳細は [FEATURES.md](FEATURES.md) を参照してください。
+自動化、デバッグ機能の詳細は[FEATURES.md](FEATURES.md)を参照してください。
 
 ## 機能紹介動画
+
 https://youtu.be/YUOOshQ-2g0
 
 ## 動作条件
@@ -41,9 +42,9 @@ https://youtu.be/YUOOshQ-2g0
 
 | OS | 条件 | 備考 |
 | --- | --- | --- |
-| macOS | **macOS 26 以降、Apple Silicon（arm64）のみ** | Intel Macと、macOS 15以前では起動しません。アーカイブの`ix68k.app`は未公証です（初回起動時の操作は、アーカイブ内の`README.md`を参照） |
-| Linux | **x86_64、glibc 2.34 以上**（Ubuntu 22.04以降、Debian 12以降などが目安） | SDL3は同梱します。画面はX11またはWayland。音を出すには`libpulse0`が要ります（無いと音なしで動きます） |
-| Windows | **Windows 10 以降（x64）** | SDL3とVCランタイム（`VCRUNTIME140.dll`）は同梱します。署名が無いので、SmartScreenの警告が出ることがあります |
+| macOS | **macOS 26以降、Apple Silicon（arm64）のみ** | Intel Macと、macOS 15以前では起動しません。アーカイブの`ix68k.app`は未公証です（初回起動時の操作は、アーカイブ内の`README.md`を参照） |
+| Linux | **x86_64、glibc 2.34以上**（Ubuntu 22.04以降、Debian 12以降などが目安） | SDL3は同梱します。画面はX11またはWayland。音を出すには`libpulse0`が要ります（無いと音なしで動きます） |
+| Windows | **Windows 10以降（x64）** | SDL3とVCランタイム（`VCRUNTIME140.dll`）は同梱します。署名が無いので、SmartScreenの警告が出ることがあります |
 
 動作を確認した環境は、macOS 26（Apple Silicon）、Windows 11、Ubuntu 22.04（WSL2、映像・音声は
 dummyドライバのみ）です。上の条件を満たす別の環境や、Linuxの実際のX11・Waylandは、確認していません。
@@ -55,7 +56,7 @@ IPLROM、CGROM、Human68kのディスクイメージは同梱していません�
 ## クイックスタート
 
 ビルド済みバイナリの入手、ROM・ディスクイメージの準備、設定、起動の手順は
-[QUICKSTART.md](QUICKSTART.md) を参照してください。
+[QUICKSTART.md](QUICKSTART.md)を参照してください。
 
 ### コーディングエージェントでインストールする
 
@@ -67,20 +68,20 @@ Claude CodeやCodexなど、ホストのシェルコマンドを実行できる�
 
 依頼の例:
 
-> docs/x68k-usage/mcp/provisioning/emulator_install.md を読んで、`~/ix68k` にエミュレータをインストールして
+> docs/x68k-usage/mcp/provisioning/emulator_install.mdを読んで、`~/ix68k`にエミュレータをインストールして
 
 ## X68000を使うための資料
 
-ビルド、起動・終了、MCP操作、資料の使い方は [ix68k マニュアル](docs/x68k-usage/manual.md) にまとめています。
+ビルド、起動・終了、MCP操作、資料の使い方は[ix68k マニュアル](docs/x68k-usage/manual.md)にまとめています。
 
 [X68000利用ガイド・ソフトウェア操作リファレンス](docs/x68k-usage/README.md)には、次の資料をまとめています。
 
 - 初めてHuman68kを使うための通常利用ガイド
 - MCP対応のAIエージェントによる操作、接続設定、環境構築レシピ
 - Human68k付属コマンド・フリーウェアの操作リファレンス
-- X68000上で動くアプリケーションの開発・デバッグ資料
+- X68000用ソフトウェアの開発・デバッグ資料
 
-エミュレータ本体の設計・実装資料は [アーキテクチャ](docs/ix68k-internals/architecture.md) を参照してください。
+エミュレータ本体の設計・実装資料は[アーキテクチャ](docs/ix68k-internals/architecture.md)を参照してください。
 
 ## ソースからビルドする
 
@@ -88,9 +89,9 @@ macOS、Linux、Windows、ヘッドレス版、テスト、設定ファイルを
 
 ## サードパーティライセンス
 
-- FM音源(OPM/YM2151)合成コア(`src/audio/ym2151.c`, `src/audio/ym2151_timer.c`,
-  `src/audio/ym2151_tables.h`)は
-  [ymfm](https://github.com/aaronsgiles/ymfm)(Copyright (c) 2021, Aaron Giles)を
+- FM音源（OPM/YM2151）合成コア（`src/audio/ym2151.c`、`src/audio/ym2151_timer.c`、
+  `src/audio/ym2151_tables.h`）は
+  [ymfm](https://github.com/aaronsgiles/ymfm)（Copyright (c) 2021, Aaron Giles）を
   [XEiJ](https://stdkmd.net/xeij/)のJava移植経由でC言語へ再移植したものです。
   BSD 3-Clause Licenseの下で配布されています。ライセンス全文は
   [`LICENSES/ymfm-BSD-3-Clause.txt`](LICENSES/ymfm-BSD-3-Clause.txt)を参照してください。
@@ -115,12 +116,12 @@ macOS、Linux、Windows、ヘッドレス版、テスト、設定ファイルを
 
 ## 謝辞
 
-- X68000 の動作検証と YM2151 実装の参照元となった [XEiJ](https://stdkmd.net/xeij/) と STUDIO KAMADAは大いに参考にさせていただきました。
-- X68000 向けクロス開発環境 [elf2x68k](https://github.com/yunkya2/elf2x68k) を公開している yunk 氏（yunkya2）。
-- YM2151 音源コア [ymfm](https://github.com/aaronsgiles/ymfm) の Aaron Giles 氏。
-- クロスプラットフォーム入出力を支える [SDL](https://libsdl.org/) と、ゲームパッド定義を提供する
-  [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) のコントリビューター。
-- 資料とソフトウェアを保存・公開している X68000ユーザーの皆様。
+- X68000の動作検証とYM2151実装で大いに参考にさせていただいた[XEiJ](https://stdkmd.net/xeij/)とSTUDIO KAMADA。
+- X68000向けクロス開発環境[elf2x68k](https://github.com/yunkya2/elf2x68k)を公開しているyunk氏（yunkya2）。
+- YM2151音源コア[ymfm](https://github.com/aaronsgiles/ymfm)のAaron Giles氏。
+- クロスプラットフォーム入出力を支える[SDL](https://libsdl.org/)と、ゲームパッド定義を提供する
+  [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)のコントリビューター。
+- 資料とソフトウェアを保存・公開しているX68000ユーザーの皆様。
 
 ## 参考文献
 
