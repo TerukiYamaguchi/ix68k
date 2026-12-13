@@ -993,11 +993,32 @@ static void hostdrv_rd_mem_write8(void *ctx, uint32_t addr, uint8_t val) {
  *     $EC0000-$ECFFFF（XB3 拡張ボード領域3）: 実機では拡張ボード未装着時にバス
  *     エラーになる。未接続領域を 0x00 固定にすると、デバイス検出がレディ待ちへ
  *     進んで停止するため、同期例外を返す必要がある。
- * $EB0000-$EBFFFF（スプライトコントローラ/PCG/BGエリア）は実機ではチップが実在する
- * ため対象外（IPLROM が起動時に $EB080C 等の画面モードレジスタへ実際に書き込むことを
- * 確認済み）。read8/write8 側で $EB0000-$EBFFFF は sp_ram 実配列として扱う。
+ * $EB0000-$EBFFFF（スプライトコントローラ/PCG/BGエリア）はチップが実在するため、
+ * 通常は対象外で、read8/write8 は sp_ram 実配列として扱う。ただし CRTC R20 が
+ * %1??1? の間だけは、一部がデコードされない（sprite_area_undecoded()）。
  * 実在する I/O チップや意図的にマップした領域は対象外とする。
  */
+/* CRTC R20 下位バイト（$E80029）の crtc_regs 内オフセットと、スプライト未デコードの条件
+ * ビット（bit4=HF 31kHz、bit1=H-RES 上位。%1??1? はドットクロック 25MHz 以上で、
+ * CRTMOD 16-19 等が該当する）。 */
+#define CRTC_R20_LO_OFF      0x29u
+#define R20_SPRITE_UNDECODED 0x12u
+
+/*
+ * CRTC R20 下位 5 ビットが %1??1? の間、スプライトコントローラはスプライトスクロール
+ * レジスタ $EB0000-$EB07FF と PCG/テキストエリア $EB8000-$EBFFFF をデコードせず、
+ * CPU アクセスはバスエラーになる（bugsx68k 2.19 #rom_spinit。純正 IPLROM の _SP_INIT は
+ * %10110 しか不可と判定しないため、CRTMOD 18/19 でここに触れてバスエラーになる）。
+ * $EB0800-$EB7FFF（BG/画面モードレジスタ等）は対象外: _CRTMOD が $EB0810 を書くため。
+ * XEiJ は $EB0840-$EB3FFF も対象にしているが、資料の裏付けがないので含めない。
+ */
+static inline bool sprite_area_undecoded(const x68k_bus_t *b, uint32_t addr) {
+    if ((b->crtc_regs[CRTC_R20_LO_OFF] & R20_SPRITE_UNDECODED) != R20_SPRITE_UNDECODED)
+        return false;
+    return (addr >= SPRITE_BASE && addr < SPRITE_BASE + SP_REG_OFF) ||
+           (addr >= SPRITE_BASE + SP_PCG_OFF && addr < SPRITE_END);
+}
+
 static inline int addr_in_bus_error_gap(x68k_bus_t *b, uint32_t addr) {
     return (addr >= (RAM_BASE + ram_limit(b)) && addr < GVRAM_BASE) ||
            (addr >= (SRAM_BASE + SRAM_SIZE) && addr < IOCS_ROM_BASE) ||
@@ -1006,7 +1027,7 @@ static inline int addr_in_bus_error_gap(x68k_bus_t *b, uint32_t addr) {
             !(addr >= HOSTDRV_RD_BASE && addr < HOSTDRV_RD_END) &&
             !(addr >= HOSTFILE_BASE && addr < HOSTFILE_END) &&
             !(addr >= 0xEAFF81u && addr <= 0xEAFF89u && (addr & 1u)) && addr != 0xEAFFEBu) ||
-           (addr >= SPRITE_END && addr < SRAM_BASE);
+           (addr >= SPRITE_END && addr < SRAM_BASE) || sprite_area_undecoded(b, addr);
 }
 
 /*
@@ -1083,6 +1104,10 @@ static inline bool cpu_write8(x68k_bus_t *b, uint32_t addr, uint8_t val) {
         return true;
     }
     bool ok = super_protect_check(b, addr) && !rtc_even_byte_fault(addr);
+    /* 未デコードのスプライト領域は sp_ram 実配列なので、バスエラー時は書き込まない
+     * （他の隙間領域は write8 側で元々書き込みを無視する）。 */
+    if (sprite_area_undecoded(b, addr))
+        return false;
     write8(b, addr, val);
     return ok;
 }
@@ -1557,10 +1582,17 @@ static bool bus_write_long_impl(void *ctx, uint32_t addr, uint32_t val) {
     }
     if (fast_path && fpu_cir_word_access(b, addr))
         return fpu_cir_long_write(b, addr, val);
-    bool ok0 = cpu_write8(b, raw_addr, (uint8_t)(val >> 24));
-    bool ok1 = cpu_write8(b, raw_addr + 1u, (uint8_t)(val >> 16));
-    bool ok2 = cpu_write8(b, raw_addr + 2u, (uint8_t)(val >> 8));
-    bool ok3 = cpu_write8(b, raw_addr + 3u, (uint8_t)val);
+    /* 68000/010 のロングは 1 回のコールバックで来る。上位ワードのサイクルが未デコードの
+     * スプライト領域でバスエラーになったら、下位ワードのサイクルは出さない
+     * （$EB07FE へのロングで $EB0800 の BG レジスタを書かない）。他の隙間領域の挙動は
+     * 変えないため、今回の未デコード判定に限る。68020 以降はコアがワードに分割する。 */
+    const bool hi_undecoded = sprite_area_undecoded(b, addr);
+    const bool ok0 = cpu_write8(b, raw_addr, (uint8_t)(val >> 24));
+    const bool ok1 = cpu_write8(b, raw_addr + 1u, (uint8_t)(val >> 16));
+    if (hi_undecoded)
+        return false;
+    const bool ok2 = cpu_write8(b, raw_addr + 2u, (uint8_t)(val >> 8));
+    const bool ok3 = cpu_write8(b, raw_addr + 3u, (uint8_t)val);
     return ok0 && ok1 && ok2 && ok3;
 }
 

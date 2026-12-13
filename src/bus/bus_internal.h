@@ -128,6 +128,7 @@
 #define SP_PCG_OFF                                                              \
     0x8000u /* PCGエリア（8x8共用/16x16用+16x16専用）先頭のsp_ram内オフセット \
              */
+#define SP_REG_OFF     0x0800u /* BGスクロール/コントロール・画面モードレジスタ先頭オフセット */
 #define SP_BGDATA0_OFF 0xC000u /* BGデータエリア0 先頭オフセット */
 #define SP_BGDATA1_OFF 0xE000u /* BGデータエリア1 先頭オフセット */
 

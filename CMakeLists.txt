@@ -1431,6 +1431,34 @@ target_include_directories(fpu_cir_window_test PRIVATE src include)
 target_link_libraries(fpu_cir_window_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME fpu_cir_window_test COMMAND fpu_cir_window_test)
 
+# CRTC R20 が %1??1? の間のスプライト領域未デコード（Issue #14）。
+add_executable(sprite_undecoded_test
+    tests/sprite_undecoded_test.c
+    src/bus/x68k_bus.c
+    src/bus/fpu_cir.c
+    src/bus/sram.c
+    src/peripheral/fdc.c
+    src/peripheral/mfp.c
+    src/peripheral/dmac.c
+    src/peripheral/adpcm_codec.c
+    src/peripheral/adpcm.c
+    src/peripheral/opm.c
+    src/audio/ym2151.c
+    src/peripheral/crtc.c
+    src/peripheral/rtc.c
+    src/peripheral/sprite.c
+    src/peripheral/hostdrv_remote.c
+    src/peripheral/sjis.c
+    src/peripheral/hostfile.c
+    src/peripheral/scsi.c
+    src/peripheral/sasi.c
+    src/peripheral/scc.c
+    ${WIN_COMPAT_SRC}
+)
+target_include_directories(sprite_undecoded_test PRIVATE src include)
+target_link_libraries(sprite_undecoded_test PRIVATE mc68000 ${ICONV_LIBRARY})
+add_test(NAME sprite_undecoded_test COMMAND sprite_undecoded_test)
+
 add_executable(local_memory_test tests/local_memory_test.c
     src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
     src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
