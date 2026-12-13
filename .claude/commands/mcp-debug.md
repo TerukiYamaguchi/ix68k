@@ -29,6 +29,7 @@
 | 値が変わった瞬間で止める | `watchpoint(action="add")` | 値変化のエッジ検出。同値の書き戻しは検出しない |
 | 誰が書いたか（書込元PC）を知る | `ram_watch` | **メインRAMのみ**（I/O・GVRAMは不可。I/Oは `watchpoint` か書き込み命令へのBP、§4.4）。stderrログのみでCPUは止めない。監視は1範囲 |
 | バスエラー・ILLEGAL等で止める | `exception_break(vectors=[2,3,4,8])` | Line-F(11)・TRAP(32-47)はOS動作で頻発するため含めない |
+| DOSコール（F-line）の呼び出しを止めずに見る | `diag_log(kind="fline", exclude="FFFF")` | stderrへ1行ずつ出力。`FFFF`（入力待ち中の `_CHANGE_PR`）は除外しないと埋もれる。既定OFF |
 | 白帯（エラーダイアログ）発生時に止める | `whiteband(action="on")` | 既定OFF、再起動でOFFに戻る。armed確認は `WB=ON` |
 | 暴走直前の実行経路を見る | `diag_log(pcring)` → `dump_ring(kind="pc")` | 記録のON/OFFとダンプは別操作。既定OFF |
 | 暴走直前のレジスタ推移を見る | `diag_log(regring)` → `dump_ring(kind="reg")` | 同上 |
