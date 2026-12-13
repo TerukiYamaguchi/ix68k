@@ -694,6 +694,8 @@ int main(int argc, char *argv[]) {
     x68k_bus_mfp_set_cycle_source(bus, mfp_cycle_source, cpu);
     x68k_bus_dmac_set_cycle_source(bus, dmac_cycle_source, cpu);
     mc68k_set_trap_handler(cpu, iocs_handler, bus);
+    /* DIAG FLINE 用の Line-F 通知。無効な間はフック内で即座に戻る。 */
+    mc68k_set_linef_hook(cpu, fline_trace_hook, NULL);
     /* PC履歴リングバッファ(PCRING)は既定オフ。-pcring true または MCP DIAG PCRING ON
      * で有効化。診断ログを有効化する経路とは独立して明示的に停止できる。 */
     if (cfg.pcring) {

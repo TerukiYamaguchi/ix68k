@@ -230,6 +230,41 @@ static void test_dispatch(void) {
     run("DIAG IOCS OFF");
     assert(s_app.trace_iocs == 0);
 
+    /* DIAG FLINE: ON 単独は除外を解除、EXCLUDE= で除外を設定、OFF は除外を保持しない。 */
+    assert(strcmp(run("DIAG FLINE ON EXCLUDE=FFFF,ff09"), "OK\n") == 0);
+    assert(s_app.trace_fline == 1 && s_app.fline_exclude_count == 2);
+    assert(s_app.fline_exclude[0] == 0xFFFF && s_app.fline_exclude[1] == 0xFF09);
+    assert(strcmp(run("DIAG FLINE ON"), "OK\n") == 0);
+    assert(s_app.trace_fline == 1 && s_app.fline_exclude_count == 0);
+    assert(strcmp(run("DIAG FLINE ON EXCLUDE=FE00"), "OK\n") == 0);
+    assert(strcmp(run("DIAG FLINE OFF"), "OK\n") == 0);
+    assert(s_app.trace_fline == 0 && s_app.fline_exclude_count == 0);
+
+    /* 不正な指定は ERR BADARG で、状態を変えない。 */
+    assert(strcmp(run("DIAG FLINE ON EXCLUDE=FFFF"), "OK\n") == 0);
+    static const char *const bad_fline[] = {
+        "DIAG FLINE ON EXCLUDE=",
+        "DIAG FLINE ON EXCLUDE=FFFF,",
+        "DIAG FLINE ON EXCLUDE=FFFFF",
+        "DIAG FLINE ON EXCLUDE=FFFG",
+        "DIAG FLINE ON EXCLUDE=0001,0002,0003,0004,0005,0006,0007,0008,0009",
+        "DIAG FLINE ON EXCLUDE=FFFF EXTRA",
+        "DIAG FLINE ON FFFF",
+        "DIAG FLINE OFF EXCLUDE=FFFF",
+        "DIAG FLINE OFF X",
+    };
+    for (size_t i = 0; i < sizeof(bad_fline) / sizeof(bad_fline[0]); i++) {
+        assert(strncmp(run(bad_fline[i]), "ERR BADARG ", 11) == 0);
+        assert(s_app.trace_fline == 1 && s_app.fline_exclude_count == 1);
+        assert(s_app.fline_exclude[0] == 0xFFFF);
+    }
+    run("DIAG FLINE OFF");
+
+    /* ほかの kind は、ON/OFF の後ろの余分な引数を従来どおり無視する。 */
+    assert(strcmp(run("DIAG PCRING ON X"), "OK\n") == 0);
+    assert(mc68k_get_pc_ring(s_app.cpu) == 1);
+    run("DIAG PCRING OFF");
+
     run("DIAG PCRING ON");
     assert(mc68k_get_pc_ring(s_app.cpu) == 1);
     run("DIAG PCRING OFF");

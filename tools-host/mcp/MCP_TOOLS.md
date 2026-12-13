@@ -95,7 +95,7 @@ Claude Code から X68000 エミュレータを操作するための MCP (Model 
 
 ---
 
-### `diag_log(kind, enable=True)`
+### `diag_log(kind, enable=True, exclude="")`
 
 診断ログ・トレース記録のON/OFF。
 
@@ -108,7 +108,9 @@ Claude Code から X68000 エミュレータを操作するための MCP (Model 
   - `"regring"` — レジスタ履歴リングバッファへの記録を有効化する（`dump_ring(kind="regring")`で中身を取得する前提。記録のON/OFFとダンプ取得は別操作）
   - `"faultring"` — フォールト（group0例外）履歴リングバッファへの記録を有効化する（`dump_ring(kind="faultring")`で中身を取得する前提。記録のON/OFFとダンプ取得は別操作）
   - `"pctrace1024"` — 1024命令ごとのPCをstderrへ周期出力する（実行傾向の把握用）
+  - `"fline"` — F-line 命令（DOS コール `$FFxx`、`$FExx`、FPU 命令など）による Line-F 例外（ベクタ 11）のたびに、CPU を止めずに stderr へ 1 行出す。書式と記録の範囲は `docs/ix68k-internals/mcp_debug_reference.md` の「F-line 呼び出しトレース（DIAG FLINE）」
 - `enable`: `True`で有効化、`False`で無効化。いずれも既定オフ（正常起動でも大量に出るタイトルがありノイズになるため）。
+- `exclude`: `kind="fline"`・`enable=True` のときだけ指定できる。記録しない命令語を 4 桁 16 進のカンマ区切りで最大 8 個（例: `"FFFF"` で入力待ち中の `_CHANGE_PR` を除く）。不正な値は送信せずに `ValueError`。省略すると除外なし（前回の除外も解除）
 
 ---
 
@@ -801,7 +803,8 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `INTERRUPT` | `OK` |
 | `POWER <OFF\|ON>` | `OK`（前面電源スイッチ操作） |
 | `WHITEBAND <ON\|OFF\|CONT>` | `OK`（`CONT` は白帯停止からの再開） |
-| `DIAG <kind> <ON\|OFF>` | `OK` / `ERR BADARG`。kind = `IOCS` `BADJUMP` `BADMOVEA` `BADADDR` `BADORI` `PCRING` `REGRING` `FAULTRING` `PCTRACE1024` |
+| `DIAG <kind> <ON\|OFF>` | `OK` / `ERR BADARG`。kind = `IOCS` `BADJUMP` `BADMOVEA` `BADADDR` `BADORI` `PCRING` `REGRING` `FAULTRING` `PCTRACE1024` `FLINE` |
+| `DIAG FLINE ON [EXCLUDE=XXXX[,XXXX...]]` / `DIAG FLINE OFF` | `OK` / `ERR BADARG`。`EXCLUDE=` は 4 桁 16 進のカンマ区切りで最大 8 個。`ON` 単独は除外を解除し、`OFF` は除外を保持しない。不正な指定（空要素・桁数違い・16 進以外・9 個以上・余分なトークン・`OFF` への引数）は状態を変えない |
 | `RING <PCRING\|REGRING\|CALLRING\|FAULTRING> [count]` | `OK` + 本文（テキストブロック。履歴リングのダンプ取得。記録のON/OFFは `DIAG` 側） |
 | `WATCH ON <addr> <len>` / `WATCH OFF` | `OK` |
 | `MEM READ <addr> <len>` | `OK` + 本文（生バイト列） |

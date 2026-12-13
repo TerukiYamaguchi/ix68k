@@ -2196,7 +2196,7 @@ def dump_ring(kind: str, count: int = 32) -> str:
 
 
 @mcp.tool()
-def diag_log(kind: str, enable: bool = True) -> str:
+def diag_log(kind: str, enable: bool = True, exclude: str = "") -> str:
     """診断ログ・トレース記録のON/OFF（Issue #88 Phase 6、mcp_design.md §3）。
     kind:
       "badjump"     — 上位8bitが$00/$FF以外へのジャンプを検出時にstderrへ出力
@@ -2218,8 +2218,15 @@ def diag_log(kind: str, enable: bool = True) -> str:
                       有効化する（dump_ring(kind="faultring")で中身を取得する前提。
                       記録のON/OFFとダンプ取得は別操作。Issue #206、mc68000 #50）
       "pctrace1024" — 1024命令ごとのPCをstderrへ周期出力する（実行傾向の把握用）
+      "fline"       — F-line 命令（DOS コール $FFxx、$FExx、FPU 命令など）による Line-F 例外
+                      （ベクタ 11）のたびに、CPU を止めずに stderr へ 1 行出す:
+                      TRACE FLINE op=FF09 PC=... SR=... D0=... D1=... A0=... A1=... SP=... ARG=...
+                      PC は F-line 命令の番地、SR・レジスタ・SP は呼び出し時の値（SP は例外直前の
+                      アクティブな A7）、ARG は SP から 16 バイト（読めないバイトは ??）
     いずれも既定オフ（正常起動でも大量に出るタイトルがありノイズになるため）。
-    enable: True=有効化, False=無効化"""
+    enable: True=有効化, False=無効化
+    exclude: kind="fline" で enable=True のときだけ指定できる。記録しない命令語を 4 桁 16 進の
+      カンマ区切りで最大 8 個（例: "FFFF" で入力待ち中の _CHANGE_PR を除く）。省略すると除外なし"""
     kinds = (
         "badjump",
         "badmovea",
@@ -2229,14 +2236,36 @@ def diag_log(kind: str, enable: bool = True) -> str:
         "pcring",
         "faultring",
         "pctrace1024",
+        "fline",
     )
     kind = kind.lower()
     if kind not in kinds:
         raise ValueError(f"kind は {'/'.join(repr(k) for k in kinds)} のいずれか")
-    status, _ = _send_command(f"DIAG {kind.upper()} {'ON' if enable else 'OFF'}")
+    cmd = f"DIAG {kind.upper()} {'ON' if enable else 'OFF'}"
+    if exclude:
+        if kind != "fline" or not enable:
+            raise ValueError('exclude は kind="fline"、enable=True のときだけ指定できる')
+        _validate_fline_exclude(exclude)
+        cmd += f" EXCLUDE={exclude}"
+    status, _ = _send_command(cmd)
     if status != "OK":
         raise RuntimeError(f"エラー: {status}")
     return f"{kind} 診断ログを{'有効化' if enable else '無効化'}しました"
+
+
+_FLINE_EXCLUDE_MAX = 8
+_FLINE_EXCLUDE_DIGITS = 4
+_HEX_DIGITS = frozenset("0123456789abcdefABCDEF")
+
+
+def _validate_fline_exclude(exclude: str) -> None:
+    """DIAG FLINE の EXCLUDE= の値を、エミュレータ側（fline_trace_parse_exclude）と同じ規則で検証する。"""
+    items = exclude.split(",")
+    if len(items) > _FLINE_EXCLUDE_MAX:
+        raise ValueError(f"exclude は最大 {_FLINE_EXCLUDE_MAX} 個")
+    for item in items:
+        if len(item) != _FLINE_EXCLUDE_DIGITS or not set(item) <= _HEX_DIGITS:
+            raise ValueError(f"exclude の各要素は 4 桁の 16 進（例: FFFF,FF09）: {item!r}")
 
 
 def _compose_bp_condition(condition: str, pass_count: int) -> str:

@@ -15,6 +15,7 @@
 #include "app/frame_timing.h"
 #include "app/ram_init.h"
 #include "audio/audio_mixer.h"
+#include "mcp/fline_trace.h"
 #include "bus/x68k_bus.h"
 #include "mc68000/cpu_types.h"
 
@@ -65,6 +66,10 @@ typedef struct {
     app_audio_state_t audio;
     audio_frame_buffers_t audio_buffers;
     int trace_iocs;
+    /* DIAG FLINE: 有効フラグと除外する命令語（mcp/fline_trace.h） */
+    int trace_fline;
+    int fline_exclude_count;
+    uint16_t fline_exclude[FLINE_EXCLUDE_MAX];
     int text_auto_probe; /* MCP CONFIG GET TEXT_AUTO_PROBE が返す値（起動時設定） */
     /* リセット時のメインRAM初期化の既定（起動時設定）。MCP RESET が RAM= を省略したとき・
      * ホットキーのリセットで使い、CONFIG GET RAM_INIT / RAM_SEED が返す。 */
@@ -128,6 +133,8 @@ int app_force_fd0_boot_active(void);
 /* s_app の iocs_ring_* / key_input_waiting は iocs.c が更新する。
  * trace_iocs / whiteband_halt_on は mcp/commands.c（DIAG IOCS / WHITEBAND）と
  * main.c（起動時設定）が設定し、iocs.c が参照する（trace_iocs は _ABORTRST で iocs.c が解除）。
+ * trace_fline / fline_exclude* は mcp/commands.c（DIAG FLINE）が設定し、
+ * mcp/fline_trace.c（main.c が登録する Line-F フック）が参照する。
  */
 
 /* main.c が TRAP #15 ハンドラとして登録する。 */

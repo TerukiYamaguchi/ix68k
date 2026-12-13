@@ -339,15 +339,45 @@ static void mcp_diag_pctrace1024(int on) {
         mc68k_set_pctrace1024(s_app.cpu, on);
 }
 
+/* DIAG FLINE の除外指定の前置き（DIAG FLINE ON EXCLUDE=FFFF,FF09）。 */
+#define FLINE_EXCLUDE_PREFIX "EXCLUDE="
+
+/* DIAG FLINE ON [EXCLUDE=XXXX[,XXXX...]] | OFF。rest は ON/OFF の後ろの原文（切り詰めない）。
+ * 入力をすべて検証してから状態を一度に更新する。失敗なら状態を変えずに -1。
+ * ON 単独は除外を解除し、OFF は除外を保持しない。 */
+static int mcp_diag_fline(int on, const char *rest) {
+    uint16_t exclude[FLINE_EXCLUDE_MAX];
+    int count = 0;
+    if (*rest != '\0') {
+        const size_t prefix_len = sizeof(FLINE_EXCLUDE_PREFIX) - 1;
+        if (!on || strncmp(rest, FLINE_EXCLUDE_PREFIX, prefix_len) != 0)
+            return -1;
+        const char *list = rest + prefix_len;
+        if (strchr(list, ' ') != NULL)
+            return -1; /* 余分なトークン */
+        count = fline_trace_parse_exclude(list, exclude);
+        if (count < 0)
+            return -1;
+    }
+    s_app.trace_fline = on;
+    s_app.fline_exclude_count = count;
+    memcpy(s_app.fline_exclude, exclude, sizeof(exclude[0]) * (size_t)count);
+    pal_log("DIAG FLINE %s: F-line call trace (exclude %d)\n", on ? "ON" : "OFF", count);
+    return 0;
+}
+
+/* set は ON/OFF だけを受ける kind（残りの引数は従来どおり無視）。
+ * set_args は残りの引数も検証する kind（失敗なら -1 を返し、状態を変えない）。 */
 static const struct {
     const char *kind;
     void (*set)(int on);
+    int (*set_args)(int on, const char *rest);
 } s_diag_kinds[] = {
-    {"IOCS", mcp_diag_iocs},           {"BADJUMP", mcp_diag_badjump},
-    {"BADMOVEA", mcp_diag_badmovea},   {"BADADDR", mcp_diag_badaddr},
-    {"BADORI", mcp_diag_badori},       {"PCRING", mcp_diag_pcring},
-    {"REGRING", mcp_diag_regring},     {"PCTRACE1024", mcp_diag_pctrace1024},
-    {"FAULTRING", mcp_diag_faultring},
+    {"IOCS", mcp_diag_iocs, NULL},           {"BADJUMP", mcp_diag_badjump, NULL},
+    {"BADMOVEA", mcp_diag_badmovea, NULL},   {"BADADDR", mcp_diag_badaddr, NULL},
+    {"BADORI", mcp_diag_badori, NULL},       {"PCRING", mcp_diag_pcring, NULL},
+    {"REGRING", mcp_diag_regring, NULL},     {"PCTRACE1024", mcp_diag_pctrace1024, NULL},
+    {"FAULTRING", mcp_diag_faultring, NULL}, {"FLINE", NULL, mcp_diag_fline},
 };
 
 /* DIAG <kind> <ON|OFF>。旧 TRACE_ON/BADJUMP_ON/... の16コマンドを1本に畳む。 */
@@ -356,7 +386,7 @@ static void mcp_cmd_diag(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) 
     (void)ctx;
     char kind[16], onoff[8];
     args = mcp_next_token(args, kind, sizeof(kind));
-    mcp_next_token(args, onoff, sizeof(onoff));
+    const char *rest = mcp_next_token(args, onoff, sizeof(onoff));
     int on;
     if (strcmp(onoff, "ON") == 0)
         on = 1;
@@ -368,7 +398,14 @@ static void mcp_cmd_diag(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) 
     }
     for (size_t i = 0; i < sizeof(s_diag_kinds) / sizeof(s_diag_kinds[0]); i++) {
         if (strcmp(kind, s_diag_kinds[i].kind) == 0) {
-            s_diag_kinds[i].set(on);
+            if (s_diag_kinds[i].set_args) {
+                if (s_diag_kinds[i].set_args(on, rest) != 0) {
+                    mcp_err(MCP_ERR_BADARG, "DIAG FLINE ON [EXCLUDE=XXXX[,XXXX...]] | OFF");
+                    return;
+                }
+            } else {
+                s_diag_kinds[i].set(on);
+            }
             mcp_ok();
             return;
         }

@@ -264,6 +264,7 @@ add_executable(ix68k
     src/mcp/text_event.c
     src/mcp/text_probe.c
     src/mcp/commands.c
+    src/mcp/fline_trace.c
     src/mcp/debugger.c
     src/mcp/perf.c
     src/mcp/dbg_cond.c
@@ -1586,6 +1587,7 @@ add_executable(mcp_commands_test
     src/app/checkpoint.c
     src/app/ram_init.c
     src/mcp/commands.c
+    src/mcp/fline_trace.c
     src/mcp/text_event.c
     src/mcp/text_probe.c
     src/mcp/debugger.c
@@ -1620,6 +1622,19 @@ target_include_directories(mcp_commands_test PRIVATE src include)
 target_link_libraries(mcp_commands_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME mcp_commands_test COMMAND mcp_commands_test)
 
+# DIAG FLINE（mcp/fline_trace.c）: 除外リストの解析、実 CPU での 1 行の整形、フックの出力条件。
+# stderr を dup2 で付け替えて pal_log の出力を数えるので POSIX のみ。
+if(NOT WIN32)
+    add_executable(fline_trace_test
+        tests/fline_trace_test.c
+        src/mcp/fline_trace.c
+        src/platform/platform_null.c
+    )
+    target_include_directories(fline_trace_test PRIVATE src include)
+    target_link_libraries(fline_trace_test PRIVATE mc68000)
+    add_test(NAME fline_trace_test COMMAND fline_trace_test)
+endif()
+
 # MCPサーバの実ソケット結合テスト。server.cをリンクし、
 # 同一プロセスの非ブロッキングclientでpipeline・切断復旧を検証する（POSIXのみ）。
 if(NOT WIN32)
@@ -1630,6 +1645,7 @@ if(NOT WIN32)
         src/mcp/sock_path.c
         src/mcp/port.c
         src/mcp/commands.c
+        src/mcp/fline_trace.c
         src/app/checkpoint.c
         src/app/ram_init.c
         src/mcp/text_event.c

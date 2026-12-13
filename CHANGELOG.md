@@ -8,6 +8,13 @@ ix68k の利用者に影響する変更を記録します。リリースは `vYY
 
 ### 追加
 
+- F-line 命令（DOS コール `$FFxx`、`$FExx`、FPU 命令など）の呼び出しを、CPU を止めずに stderr へ 1 行ずつ
+  記録する診断を追加しました。MCP の `diag_log(kind="fline", exclude="FFFF")`（ワイヤコマンドは
+  `DIAG FLINE ON [EXCLUDE=XXXX,...]`）で切り替えます。命令語・呼び出し元の番地・SR・D0/D1/A0/A1・
+  SP と、スタック先頭 16 バイト（DOS コールの引数）を出します。例外ブレーク（ベクタ 11）と違い 1 回ごとに
+  止まらないので、常駐ドライバが動いている間の DOS コールも、入力を挟む操作のあいだ現実的な時間で取れます。
+  `exclude` で記録しない命令語を指定でき、Human68k が入力待ちの間に出し続ける `_CHANGE_PR`（`$FFFF`）や
+  COMMAND.X の `$FF06` を除けます。(#15)
 - 試験用に、リセット・起動のときにメインRAM（`$000000-$BFFFFF`）をゼロまたは乱数で埋められるように
   しました。起動オプション `-ram-init <off|zero|random>`・`-ram-seed <シード>`（設定ファイルの `ram_init`・
   `ram_seed`）で既定を決め、MCP の `reset(ram_init=..., ram_seed=...)` でリセットごとにも指定できます。

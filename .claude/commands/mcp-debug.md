@@ -203,7 +203,7 @@ exception_break(action="set", vectors=[])
 whiteband(action="off")          # 白帯停止中なら先に continue
 ram_watch(enable=False)
 trace_iocs(enable=False)
-diag_log(kind="badjump", enable=False)   # 有効化した kind ごと（badmovea/badaddr/badori/regring/faultring/pctrace1024）
+diag_log(kind="badjump", enable=False)   # 有効化した kind ごと（badmovea/badaddr/badori/regring/faultring/pctrace1024/fline）
 diag_log(kind="pcring", enable=False)    # 他機能と共有。自動停止しないため明示的にOFFにする
 debug_control(action="mode", mode="AUTO")
 debug_control(action="continue", wait=False)   # pausedのまま放置しない

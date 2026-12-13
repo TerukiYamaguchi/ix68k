@@ -39,7 +39,7 @@
 | `exception_break` | 例外ブレークマスクの設定・取得（指定ベクタの例外発生時にCPUを停止） |
 | `debug_control` | デバッグ実行制御（`action="status"/"continue"/"step"/"break"/"mode"`） |
 | `dump_ring` | PC/レジスタ/コール/フォールト履歴リングのダンプ取得（`kind="pcring"/"regring"/"callring"/"faultring"`） |
-| `diag_log` | 診断ログ・トレース記録のON/OFF（`kind="badjump"/"badmovea"/"badaddr"/"badori"/"pcring"/"regring"/"faultring"/"pctrace1024"`） |
+| `diag_log` | 診断ログ・トレース記録のON/OFF（`kind="badjump"/"badmovea"/"badaddr"/"badori"/"pcring"/"regring"/"faultring"/"pctrace1024"/"fline"`） |
 | `performance_counter` | 仮想CPUサイクルの区間計測（`action="arm"/"status"/"clear"`、`start_pc`/`end_pc`。ホスト負荷に依存しない比較用。詳細は`tools-host/mcp/MCP_TOOLS.md`） |
 | `snapshot` | 停止中のVM状態をプロセス内単一スロットへ保存・復元（`action="save"/"load"/"status"`）。媒体を変更するとスロットは無効。load成功時は `STOP=SNAPSHOT RINGS=CLEARED` で停止する。 |
 
@@ -172,6 +172,46 @@ enable=False)`を使う。
 命令を実行させて例外停止を再現するのは容易ではない（PCを直接書き換えるAPIは
 無い）。暴走発生時に自然に機能することを期待する用途と割り切り、機能自体の
 単体検証は`extern/cmc68000`側のCTest（`test_debug_run`等）に委ねる。
+
+## F-line 呼び出しトレース（DIAG FLINE）
+
+F-line 命令（DOS コール `$FFxx`、`$FExx`、FPU 命令など）による Line-F 例外（ベクタ 11）の
+たびに、CPU を止めずに stderr へ 1 行出す（`DIAG IOCS` の F-line 版。既定オフ）。
+例外ブレーク（`exception_break` でベクタ 11）と違い 1 回ごとの停止が無いので、Human68k が
+入力待ちの間も出し続ける `_CHANGE_PR`（`$FFFF`）を除外すれば、入力を挟む操作の間の
+DOS コールも現実的な時間で取れる。
+
+```python
+diag_log(kind="fline", enable=True, exclude="FFFF")
+# ... 調べたい操作 ...
+diag_log(kind="fline", enable=False)
+```
+
+```text
+TRACE FLINE op=FF09 PC=0002F804 SR=0000 D0=... D1=... A0=... A1=... SP=00012FF0 ARG=0001A2B4 ...
+```
+
+- `op`: CPU が実際にフェッチした命令語
+- `PC`: F-line 命令の番地。68040/060 FPU の未実装命令・FPU 無効（format $2/$4）では
+  積まれる PC は次の命令だが、ここでは命令の番地を出す
+- `SR`・`D0`・`D1`・`A0`・`A1`: 呼び出し時の値
+- `SP`: 例外フレームを作る直前のアクティブな A7（S ビットに応じて SSP・USP。MSP を持つ
+  機種では SR.M により MSP もありうる）。ゲスト命令の開始前の値と一致する保証はない
+  （68040 FPU 搭載の未実装命令がメモリからソースを読むと、`(An)+`/`-(An)` の更新が残る）
+- `ARG`: SP から 16 バイト（DOS コールの引数）を、呼び出し時の SR に応じたデータ空間から
+  非侵襲 peek で読む。未マップ領域は peek と同じ固定値になる。MMU の変換失敗などで
+  読めないバイトだけ `??`
+
+記録の範囲と注意:
+- ベクタ 11 のディスパッチを試みるたびに 1 行（フレーム書き込みがフォルトしてハンドラへ
+  届かなかった場合も残る）。68040 の保留ストア（WB2）で命令を再実行する試行は記録しない
+- 例外ブレーク（ベクタ 11）と併用すると、1 行出てから従来どおり停止する。ワイヤコマンドで
+  設定するなら `EXC SET 0000000000000800`（引数はベクタ番号ではなく 16 進のビットマスク）
+- 出力は stderr への同期書き込み。「止めない」はデバッガで停止しないという意味で、
+  大量に出ると実行は遅くなる
+
+コアの口は `mc68k_set_linef_hook()`（`extern/cmc68000/include/mc68000/cpu.h`）。ix68k は
+起動時に `src/mcp/fline_trace.c` のフックを常時登録し、無効な間はフック内で即座に戻る。
 
 ## レジスタトレース（REGRING）
 
