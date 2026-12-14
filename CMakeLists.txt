@@ -9,6 +9,10 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # コメント中のマルチバイト列を構文の一部として誤認する(C4819)。/utf-8で回避。
 if(MSVC)
     add_compile_options(/utf-8)
+    # MSVC は既定（/std 無指定）だと C11 の _Static_assert を認識せず、
+    # 関数呼び出しとみなして LNK2019 になる (#13)。CMake の C_STANDARD 99 は MSVC では
+    # フラグを生成せず、C11 の自動付与は 3.21 以降のため、3.16 でも効くよう明示する。
+    add_compile_options($<$<COMPILE_LANGUAGE:C>:/std:c11>)
 endif()
 
 # リリースビルド用の PGO（docs/ix68k-internals/design/pgo_design.md）。
