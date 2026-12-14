@@ -1173,10 +1173,10 @@ static size_t s_text_probe_count;
 
 static int mcp_parse_u32(const char *text, uint32_t *out) {
     char *end;
-    unsigned long value;
+    unsigned long long value; /* Windows(LLP64)の unsigned long は32bitで、範囲超過が飽和して検出できない */
     if (!text[0])
         return -1;
-    value = strtoul(text, &end, 0);
+    value = strtoull(text, &end, 0);
     if (*end != '\0' || value > UINT32_MAX)
         return -1;
     *out = (uint32_t)value;
@@ -1186,10 +1186,10 @@ static int mcp_parse_u32(const char *text, uint32_t *out) {
 /* MCPのアドレス表記は既存の BP / MEM と同様に、接頭辞なしでも16進数とする。 */
 static int mcp_parse_hex_u32(const char *text, uint32_t *out) {
     char *end;
-    unsigned long value;
+    unsigned long long value; /* 同上: LLP64 でも UINT32_MAX 超過を検出する */
     if (!text[0])
         return -1;
-    value = strtoul(text, &end, 16);
+    value = strtoull(text, &end, 16);
     if (*end != '\0' || value > UINT32_MAX)
         return -1;
     *out = (uint32_t)value;
@@ -1268,7 +1268,7 @@ static int mcp_parse_probe_cond(const char *text, mcp_text_probe_def_t *def) {
     text = end + 3;
     if (!isxdigit((unsigned char)*text))
         return -1;
-    unsigned long value = strtoul(text, &end, 16);
+    unsigned long long value = strtoull(text, &end, 16);
     if (*end != '\0' || value > UINT32_MAX)
         return -1;
     def->cond_value = (uint32_t)value;
