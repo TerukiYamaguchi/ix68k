@@ -19,6 +19,9 @@ SKIP_EXIT_CODE = 77
 MAGIC = 0x46345453  # F4TS
 FEFN = 0x4645666E
 RESULT_SIZE = 56
+SRAM_RAM_SIZE_OFFSET = 0x08  # $ED0008: メインメモリ容量（4 バイト、ビッグエンディアン）
+# X68030 の最小構成。これより少ないと、MMU の無い 68EC030 では IPL の起動が止まる。
+X68030_RAM_SIZE = 4 * 1024 * 1024
 BIN = Path(os.environ.get("IX68K_BIN", _ROOT / "build-nogui" / "ix68k-nogui"))
 ROM = Path(os.environ.get("IX68K_ROM", _ROOT / "rom" / "IPLROM30.DAT"))
 CGROM = Path(os.environ.get("IX68K_CGROM", _ROOT / "rom" / "CGROM.DAT"))
@@ -53,7 +56,9 @@ class Emulator:
 
     def start(self):
         sram = self.tmp / "sram.dat"
-        shutil.copy(SRAM, sram)
+        image = bytearray(SRAM.read_bytes())
+        image[SRAM_RAM_SIZE_OFFSET:SRAM_RAM_SIZE_OFFSET + 4] = X68030_RAM_SIZE.to_bytes(4, "big")
+        sram.write_bytes(image)
         args = [str(BIN), "-no-config", "-rom", str(ROM), "-cgrom", str(CGROM),
                 "-cpu-model", self.cpu_model, "-cpu-clock", "25", "-series", "x68030",
                 "-fpu", self.fpu, "-sram", str(sram),
