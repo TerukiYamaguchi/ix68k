@@ -11,12 +11,12 @@
 
 | 項目 | 値 |
 | --- | --- |
-| 採取日 | 2026-11-28（v20261128 のリリースビルドで `stage.sh` が採り直した） |
-| ix68k のコミット | 70a1b2b |
-| mc68000 のコミット | 62c441f |
-| コンパイラ | Apple clang 21.0.0 (clang-2100.4.1.1)、macOS 26.7.3 |
+| 採取日 | 2026-12-24（v20261225 のリリースビルドで `stage.sh` が採り直した） |
+| ix68k のコミット | 34f015e |
+| mc68000 のコミット | 7083e5b |
+| コンパイラ | Apple clang 21.0.0 (clang-2100.5.3.3)、macOS 26.7.3 |
 | 学習内容 | `tools-host/pgo/train.py` による GCC.X BENCH 1 回（`local/profiles/disk.cfg` + `x68060.cfg`、`SDL_VIDEODRIVER=dummy`、`SDL_AUDIODRIVER=dummy`） |
-| ix68k ターゲットの不一致 | 0 件（`profile-instr-out-of-date`。2026-11-28、`stage.sh` のリリースビルドで確認） |
+| ix68k ターゲットの不一致 | 0 件（`profile-instr-out-of-date`。2026-12-24、`stage.sh` のリリースビルドで確認） |
 | 効果（BENCH ホスト CPU 秒） | 更新版は未測定。前の版（2026-11-13）は、標準 約 30.7 秒 → 約 24.5 秒。hard-overload は標準 約 1,120 フレーム → 0 |
 
 ## ix68k-windows-x64.profdata
