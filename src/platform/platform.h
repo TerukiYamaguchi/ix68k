@@ -161,7 +161,8 @@ void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button
  * ホスト座標へ加算してから位置コールバックを呼ぶ。 */
 typedef void (*pal_mouse_relative_fn)(void *ctx, int dx, int dy);
 typedef void (*pal_mouse_capture_fn)(void *ctx, int active);
-void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn, pal_mouse_capture_fn capture_fn);
+void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn,
+                                     pal_mouse_capture_fn capture_fn);
 int pal_mouse_captured(void);
 void pal_mouse_release(void);
 void pal_mouse_inject_motion(int dx, int dy);

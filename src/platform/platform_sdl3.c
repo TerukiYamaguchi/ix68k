@@ -159,7 +159,8 @@ void pal_present_frame(const uint32_t *argb, int w, int h) {
 #endif
     if (pal_mouse_captured() && (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN)) {
         char hint[100];
-        SDL_snprintf(hint, sizeof(hint), "Press %s to release mouse", sdl_input_capture_key_name());
+        SDL_snprintf(hint, sizeof(hint), "Press %s to release mouse",
+                     sdl_input_capture_key_name());
         SDL_SetRenderDrawColor(g_renderer, 255, 255, 255, 255);
         SDL_RenderDebugText(g_renderer, 12, 12, hint);
     }
@@ -273,7 +274,8 @@ void pal_poll_events(void) {
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
         case SDL_EVENT_MOUSE_BUTTON_UP:
             if (pal_mouse_captured())
-                sdl_input_capture_button(e.button.button, e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
+                sdl_input_capture_button(e.button.button,
+                                         e.type == SDL_EVENT_MOUSE_BUTTON_DOWN);
             else
                 sdl_input_mouse_button();
             break;

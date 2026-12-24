@@ -118,7 +118,8 @@ static const char *mcp_next_token(const char *args, char *out, size_t outsz) {
     return args;
 }
 
-/* mcp_next_token の厳密版: 受け皿に収まらないトークンは *ok を 0 にする（切り詰めたまま使わせない）。 */
+/* mcp_next_token の厳密版: 受け皿に収まらないトークンは *ok を 0
+ * にする（切り詰めたまま使わせない）。 */
 static const char *mcp_next_token_strict(const char *args, char *out, size_t outsz, int *ok) {
     while (*args == ' ')
         args++;
@@ -1173,7 +1174,8 @@ static size_t s_text_probe_count;
 
 static int mcp_parse_u32(const char *text, uint32_t *out) {
     char *end;
-    unsigned long long value; /* Windows(LLP64)の unsigned long は32bitで、範囲超過が飽和して検出できない */
+    unsigned long long
+        value; /* Windows(LLP64)の unsigned long は32bitで、範囲超過が飽和して検出できない */
     if (!text[0])
         return -1;
     value = strtoull(text, &end, 0);
@@ -1276,7 +1278,8 @@ static int mcp_parse_probe_cond(const char *text, mcp_text_probe_def_t *def) {
     return 0;
 }
 
-#define MCP_PROBE_KEYWORD_MAX 64 /* LEN=/IF= の最長（IF=[S+7FFFFFFF+7FFFFFFF]==FFFFFFFF）に足りる長さ */
+#define MCP_PROBE_KEYWORD_MAX \
+    64 /* LEN=/IF= の最長（IF=[S+7FFFFFFF+7FFFFFFF]==FFFFFFFF）に足りる長さ */
 #define MCP_PROBE_SPACE_SUPER \
     "SUPER" /* ADD の任意末尾トークン: スーパーバイザ実行中のヒットだけ採取 */
 
@@ -1293,8 +1296,9 @@ static void mcp_cmd_text_probe(x68k_bus_t *bus, mcp_context_t *ctx, const char *
         char reply[96];
         uint32_t cond_miss, cond_err;
         mcp_text_probe_cond_stats(&cond_miss, &cond_err);
-        int n = snprintf(reply, sizeof(reply), "OK COUNT=%zu ENABLED=%d COND_MISS=%u COND_ERR=%u\n",
-                         s_text_probe_count, mcp_text_probe_is_enabled(), cond_miss, cond_err);
+        int n =
+            snprintf(reply, sizeof(reply), "OK COUNT=%zu ENABLED=%d COND_MISS=%u COND_ERR=%u\n",
+                     s_text_probe_count, mcp_text_probe_is_enabled(), cond_miss, cond_err);
         mcp_reply(reply, (size_t)n);
         return;
     }
@@ -1382,10 +1386,11 @@ static void mcp_cmd_text_probe(x68k_bus_t *bus, mcp_context_t *ctx, const char *
         (def.pc & 1u) || mcp_parse_u32(size_text, &size) != 0 ||
         mcp_parse_probe_value(value, &def) != 0 || (def.has_cond && !def.supervisor_only) ||
         (def.has_len && strcmp(action, "STRING") != 0)) {
-        mcp_err(MCP_ERR_BADARG,
-                "ADD <pc> <STRING|CHAR|CURSOR> <D0|A0|S+off> <size> <source> <probe> <encoding> "
-                "[SUPER] [LEN=<D2|S+off>[-<D0>]] [IF=[<A5|S+off>+<off>]==<hex>] (IF needs SUPER, "
-                "LEN is STRING only)");
+        mcp_err(
+            MCP_ERR_BADARG,
+            "ADD <pc> <STRING|CHAR|CURSOR> <D0|A0|S+off> <size> <source> <probe> <encoding> "
+            "[SUPER] [LEN=<D2|S+off>[-<D0>]] [IF=[<A5|S+off>+<off>]==<hex>] (IF needs SUPER, "
+            "LEN is STRING only)");
         return;
     }
     if (strcmp(action, "STRING") == 0) {

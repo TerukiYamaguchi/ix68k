@@ -62,8 +62,8 @@ static cond_result_t eval_cond(mc68k_state_t *cpu, const mc68k_regs_t *regs,
 }
 
 /* 長さを求める。0以下・読出し失敗は -1（何も出さない）。 */
-static int eval_len(mc68k_state_t *cpu, const mc68k_regs_t *regs, const mcp_text_probe_def_t *def,
-                    uint32_t *out) {
+static int eval_len(mc68k_state_t *cpu, const mc68k_regs_t *regs,
+                    const mcp_text_probe_def_t *def, uint32_t *out) {
     uint32_t a, b = 0;
     if (read_operand(cpu, regs, &def->len_a, &a) != 0)
         return -1;
@@ -105,8 +105,9 @@ static void text_probe_hit(mc68k_state_t *cpu, unsigned id, uint32_t pc, void *c
         return;
     }
     if (def->action == MCP_TEXT_PROBE_EMIT_STRING && def->has_len) {
-        (void)mcp_text_event_capture_bytes(cpu, pc, def->source, def->probe, def->encoding, def->x,
-                                           def->y, def->attr, value, len, def->max_length);
+        (void)mcp_text_event_capture_bytes(cpu, pc, def->source, def->probe, def->encoding,
+                                           def->x, def->y, def->attr, value, len,
+                                           def->max_length);
     } else if (def->action == MCP_TEXT_PROBE_EMIT_STRING) {
         (void)mcp_text_event_capture_cstring(cpu, pc, def->source, def->probe, def->encoding,
                                              def->x, def->y, def->attr, value, def->max_length);
@@ -133,9 +134,9 @@ int mcp_text_probe_enable(mc68k_state_t *cpu, const mcp_text_probe_def_t *defs, 
             def->action > MCP_TEXT_PROBE_SET_CURSOR ||
             (def->action == MCP_TEXT_PROBE_EMIT_STRING &&
              (def->max_length == 0 || def->max_length > MCP_TEXT_EVENT_MAX_PAYLOAD)) ||
-            (def->has_len && (def->action != MCP_TEXT_PROBE_EMIT_STRING ||
-                              !operand_valid(&def->len_a) ||
-                              (def->has_len_b && !operand_valid(&def->len_b)))) ||
+            (def->has_len &&
+             (def->action != MCP_TEXT_PROBE_EMIT_STRING || !operand_valid(&def->len_a) ||
+              (def->has_len_b && !operand_valid(&def->len_b)))) ||
             (def->has_cond && (!def->supervisor_only || !operand_valid(&def->cond_ptr))) ||
             (def->action == MCP_TEXT_PROBE_EMIT_CHAR && def->value_width != 1 &&
              def->value_width != 2 && def->value_width != 4))

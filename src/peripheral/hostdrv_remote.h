@@ -36,10 +36,10 @@ void hostdrv_remote_reset(void);
  *                        ドライブ番号（A:=0〜Z:=25）を書く。範囲外の値は無視する。
  *                        ホスト（MCP の HOSTDRV STATUS）がドライブ名を知るために使う。
  */
-#define HOSTDRV_RD_BASE     0xEA0200u
-#define HOSTDRV_RD_WINDOW   0x10u
-#define HOSTDRV_RD_END      (HOSTDRV_RD_BASE + HOSTDRV_RD_WINDOW)
-#define HOSTDRV_RD_CMD_EXEC 0x02u
+#define HOSTDRV_RD_BASE      0xEA0200u
+#define HOSTDRV_RD_WINDOW    0x10u
+#define HOSTDRV_RD_END       (HOSTDRV_RD_BASE + HOSTDRV_RD_WINDOW)
+#define HOSTDRV_RD_CMD_EXEC  0x02u
 #define HOSTDRV_RD_DRIVE_MAX 25u /* Z: */
 
 typedef struct {

@@ -52,8 +52,7 @@ static void apply_profile(x68k_keyboard_config_t *cfg, const char *profile) {
     copy_value(cfg->profile, sizeof(cfg->profile), resolved);
     copy_value(cfg->disk_window_hotkey, sizeof(cfg->disk_window_hotkey), "none");
     copy_value(cfg->mouse_capture_hotkey, sizeof(cfg->mouse_capture_hotkey), "f12");
-    copy_value(cfg->software_keyboard_hotkey, sizeof(cfg->software_keyboard_hotkey),
-               "none");
+    copy_value(cfg->software_keyboard_hotkey, sizeof(cfg->software_keyboard_hotkey), "none");
     for (int i = 0; i < 5; i++)
         copy_value(cfg->xf_hotkey[i], sizeof(cfg->xf_hotkey[i]), "none");
     copy_value(cfg->kigou_hotkey, sizeof(cfg->kigou_hotkey), "none");

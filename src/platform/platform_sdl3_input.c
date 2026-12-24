@@ -127,7 +127,8 @@ void pal_mouse_set_callbacks(pal_mouse_position_fn position_fn, pal_mouse_button
     g_mouse_ctx = ctx;
 }
 
-void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn, pal_mouse_capture_fn capture_fn) {
+void pal_mouse_set_capture_callbacks(pal_mouse_relative_fn relative_fn,
+                                     pal_mouse_capture_fn capture_fn) {
     g_mouse_relative_fn = relative_fn;
     g_mouse_capture_fn = capture_fn;
 }
@@ -177,7 +178,8 @@ static void toggle_mouse_capture(void) {
     if (g_mouse_capture_fn)
         g_mouse_capture_fn(g_mouse_ctx, 1);
     char title[384];
-    SDL_snprintf(title, sizeof(title), "%s — Press %s to release mouse", g_original_title, g_capture_key_name);
+    SDL_snprintf(title, sizeof(title), "%s — Press %s to release mouse", g_original_title,
+                 g_capture_key_name);
     SDL_SetWindowTitle(g_window, title);
 }
 
@@ -198,7 +200,8 @@ void sdl_input_capture_button(uint8_t button, int down) {
 }
 
 void sdl_input_mouse_relative(float dx, float dy) {
-    if (g_capture_release_pending || !g_mouse_relative_fn || g_display_w <= 0 || g_display_h <= 0)
+    if (g_capture_release_pending || !g_mouse_relative_fn || g_display_w <= 0 ||
+        g_display_h <= 0)
         return;
     g_relative_x += (double)dx * g_native_w / g_display_w;
     g_relative_y += (double)dy * g_native_h / g_display_h;
@@ -499,17 +502,29 @@ static int parse_hotkey(const char *text, host_hotkey_t *out) {
 }
 
 void pal_key_set_hotkey_config(const pal_hotkey_config_t *config) {
-    const char *values[] = {config->mouse_capture ? config->mouse_capture : "f12", config->disk_window, config->software_keyboard,
-                            config->xf[0],       config->xf[1],
-                            config->xf[2],       config->xf[3],
-                            config->xf[4],       config->kigou,
-                            config->touroku,     config->break_key};
+    const char *values[] = {config->mouse_capture ? config->mouse_capture : "f12",
+                            config->disk_window,
+                            config->software_keyboard,
+                            config->xf[0],
+                            config->xf[1],
+                            config->xf[2],
+                            config->xf[3],
+                            config->xf[4],
+                            config->kigou,
+                            config->touroku,
+                            config->break_key};
     /* values[] と同じ並びの keyboard.cfg の設定名（ログ表示用） */
-    static const char *const names[] = {
-        "mouse_capture_hotkey", "disk_window_hotkey", "software_keyboard_hotkey",
-        "xf1_hotkey",           "xf2_hotkey",         "xf3_hotkey",
-        "xf4_hotkey",           "xf5_hotkey",         "kigou",
-        "touroku",              "break"};
+    static const char *const names[] = {"mouse_capture_hotkey",
+                                        "disk_window_hotkey",
+                                        "software_keyboard_hotkey",
+                                        "xf1_hotkey",
+                                        "xf2_hotkey",
+                                        "xf3_hotkey",
+                                        "xf4_hotkey",
+                                        "xf5_hotkey",
+                                        "kigou",
+                                        "touroku",
+                                        "break"};
     _Static_assert(sizeof(names) / sizeof(names[0]) == sizeof(g_hotkeys) / sizeof(g_hotkeys[0]),
                    "hotkey name table must match g_hotkeys");
     for (size_t i = 0; i < sizeof(g_hotkeys) / sizeof(g_hotkeys[0]); i++) {
@@ -532,8 +547,7 @@ void pal_key_set_hotkey_config(const pal_hotkey_config_t *config) {
                      capture->mods & SDL_KMOD_CTRL ? "Ctrl+" : "",
                      capture->mods & SDL_KMOD_SHIFT ? "Shift+" : "",
                      capture->mods & SDL_KMOD_ALT ? "Alt+" : "",
-                     capture->mods & SDL_KMOD_GUI ? "Gui+" : "",
-                     SDL_GetKeyName(capture->sym));
+                     capture->mods & SDL_KMOD_GUI ? "Gui+" : "", SDL_GetKeyName(capture->sym));
         for (size_t i = 1; i < sizeof(g_hotkeys) / sizeof(g_hotkeys[0]); i++) {
             if (g_hotkeys[i].sym == capture->sym && g_hotkeys[i].mods == capture->mods) {
                 pal_log("%s conflicts with mouse_capture_hotkey (%s); %s disabled\n", names[i],
@@ -544,7 +558,9 @@ void pal_key_set_hotkey_config(const pal_hotkey_config_t *config) {
     }
 }
 
-const char *sdl_input_capture_key_name(void) { return g_capture_key_name; }
+const char *sdl_input_capture_key_name(void) {
+    return g_capture_key_name;
+}
 
 static int hotkey_modifiers_match(SDL_Keymod actual, SDL_Keymod required) {
     /* SDL_KMOD_SHIFT等は左右キーのビット和。左Shiftだけのイベント値と
