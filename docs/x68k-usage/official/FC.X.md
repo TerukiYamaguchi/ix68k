@@ -78,4 +78,5 @@ run_command("FC FILE1.TXT FILE2.TXT /A")
 
 ### 検証メモ
 
-- 検証: 未検証（マニュアル『Human68k ver3.0 ユーザーズマニュアル』第5章参照）
+- 同一ファイルを比べると `fc: 違いは見つかりません` と表示する（HUMAN302.XDF で `FC CONFIG.SYS CONFIG.SYS` を確認。エラーではなく差分なしの通知）。
+- 検証: 上記以外は未検証（マニュアル『Human68k ver3.0 ユーザーズマニュアル』第5章参照）
