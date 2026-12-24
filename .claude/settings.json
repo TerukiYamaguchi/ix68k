@@ -33,6 +33,7 @@
       "mcp__x68k-emulator__dump_ring",
       "mcp__x68k-emulator__exception_break",
       "mcp__x68k-emulator__hostfile",
+      "mcp__x68k-emulator__hostdrv",
       "mcp__x68k-emulator__key_wait",
       "mcp__x68k-emulator__joystick",
       "mcp__x68k-emulator__mouse_click",
