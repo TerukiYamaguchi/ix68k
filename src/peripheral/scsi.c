@@ -1,7 +1,18 @@
+/* fseeko()/off_tを64bitで使うためのfeature macro。どの#includeより前に置く。 */
+#ifndef _WIN32
+#define _FILE_OFFSET_BITS 64
+#define _POSIX_C_SOURCE   200809L
+#endif
+
 #include "peripheral/scsi.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <sys/types.h>
+
+_Static_assert(sizeof(off_t) >= 8, "off_t must be 64-bit");
+#endif
 
 typedef struct {
     uint32_t lba;
@@ -389,6 +400,15 @@ static void spc_bus_free_phase(scsi_t *spc) {
         spc_set_interrupt(spc, SPC_INTS_DC);
 }
 
+/* longが32bitの環境でも2GB超へ届くfseek(SEEK_SET)。戻り値はfseek()と同じ。 */
+static int host_fseek(FILE *fp, uint64_t offset) {
+#ifdef _WIN32
+    return _fseeki64(fp, (__int64)offset, SEEK_SET);
+#else
+    return fseeko(fp, (off_t)offset, SEEK_SET);
+#endif
+}
+
 /* lba起点でnblocks分のユーザデータをunitのイメージからdstへ読み込む単一の分岐点
  * （docs/ix68k-internals/design/scsi_design.md §4）。
  * DISK : bytes_per_record単位の連続領域を一括freadする(従来ロジック)。
@@ -409,8 +429,7 @@ static int scsi_unit_read(scsi_unit_t *unit, uint32_t lba, uint32_t nblocks, uin
         }
         return 1;
     }
-    long offset = (long)((uint64_t)lba * unit->bytes_per_record);
-    if (fseek(unit->fp, offset, SEEK_SET) != 0)
+    if (host_fseek(unit->fp, (uint64_t)lba * unit->bytes_per_record) != 0)
         return 0;
     uint64_t total = (uint64_t)nblocks * unit->bytes_per_record;
     if (fread(dst, 1, (size_t)total, unit->fp) != (size_t)total)
@@ -815,7 +834,7 @@ static void spc_transfer_complete(scsi_t *spc) {
          * 解釈しないDATA_OUT(spc_data_out_phase直接呼び出し)では書き込まれない。 */
         int write_ok = 1;
         if (spc->pending_write && spc->write_unit && spc->write_unit->fp) {
-            long off = (long)((uint64_t)spc->write_lba * spc->write_unit->bytes_per_record);
+            uint64_t off = (uint64_t)spc->write_lba * spc->write_unit->bytes_per_record;
             size_t actual = (size_t)spc->buf_index;
             if (spc->write_unit->overlay) {
                 for (size_t i = 0; i < actual / spc->write_unit->bytes_per_record; i++)
@@ -823,7 +842,7 @@ static void spc_transfer_complete(scsi_t *spc) {
                                        spc->xfer_buf + i * spc->write_unit->bytes_per_record,
                                        spc->write_unit->bytes_per_record))
                         write_ok = 0;
-            } else if (fseek(spc->write_unit->fp, off, SEEK_SET) != 0 ||
+            } else if (host_fseek(spc->write_unit->fp, off) != 0 ||
                        fwrite(spc->xfer_buf, 1, actual, spc->write_unit->fp) != actual ||
                        fflush(spc->write_unit->fp) != 0)
                 write_ok = 0;

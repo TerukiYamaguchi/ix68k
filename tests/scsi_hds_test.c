@@ -159,8 +159,53 @@ static void test_range_check_no_overflow(void) {
     printf("test_range_check_no_overflow: OK\n");
 }
 
+/* 4GBを超える位置のREAD/WRITEが、32bitに切り詰めた位置を壊さない。 */
+static void test_access_beyond_4gb(void) {
+#ifdef _WIN32
+    printf("test_access_beyond_4gb: SKIP (no sparse file)\n");
+#else
+    char path[300];
+    temp_path(path, sizeof(path), "scsi_hds_test_4gb.HDS");
+    const uint32_t blocks = 0x800100u; /* 4GB + 128KB */
+    const uint32_t last = blocks - 1u;
+    if (!make_image(path, BLOCK, blocks, (uint64_t)BLOCK * blocks)) {
+        remove(path);
+        printf("test_access_beyond_4gb: SKIP (cannot create)\n");
+        return;
+    }
+    x68k_bus_t *b = open_bus(path);
+
+    assert(rw10(b, OP_WRITE10, last, 1) == PHASE_DATA_OUT);
+    start_transfer(b, BLOCK, 0x82u);
+    for (int i = 0; i < BLOCK; i++)
+        x68k_bus_write8(b, 0xE96035u, 0xA5u);
+    assert(read_status(b) == 0x00);
+
+    assert(rw10(b, OP_READ10, last, 1) == PHASE_DATA_IN);
+    start_transfer(b, BLOCK, 0x81u);
+    for (int i = 0; i < BLOCK; i++)
+        assert(x68k_bus_read8(b, 0xE96035u) == 0xA5u);
+    x68k_bus_destroy(b);
+
+    FILE *fp = fopen(path, "rb");
+    assert(fp != NULL);
+    uint8_t got[BLOCK];
+    assert(fseeko(fp, (off_t)last * BLOCK, SEEK_SET) == 0);
+    assert(fread(got, 1, sizeof(got), fp) == sizeof(got));
+    assert(got[0] == 0xA5u && got[BLOCK - 1] == 0xA5u);
+    /* 位置が32bitに切り詰められた場合に書かれる場所。 */
+    assert(fseeko(fp, (off_t)(((uint64_t)last * BLOCK) & 0xFFFFFFFFu), SEEK_SET) == 0);
+    assert(fread(got, 1, sizeof(got), fp) == sizeof(got));
+    assert(got[0] == 0 && got[BLOCK - 1] == 0);
+    assert(fclose(fp) == 0);
+    remove(path);
+    printf("test_access_beyond_4gb: OK\n");
+#endif
+}
+
 int main(void) {
     test_range_check_no_overflow();
+    test_access_beyond_4gb();
     printf("scsi_hds_test: all tests passed\n");
     return 0;
 }
