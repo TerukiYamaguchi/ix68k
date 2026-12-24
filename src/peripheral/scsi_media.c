@@ -1,3 +1,9 @@
+/* fseeko()/ftello()/off_tを64bitで使うためのfeature macro。どの#includeより前に置く。 */
+#ifndef _WIN32
+#define _FILE_OFFSET_BITS 64
+#define _POSIX_C_SOURCE   200809L
+#endif
+
 #include "peripheral/scsi.h"
 
 #include <stdio.h>
@@ -7,7 +13,13 @@
 #include "platform/win_compat.h" /* strcasecmp */
 #else
 #include <strings.h>
+#include <sys/types.h>
+
+_Static_assert(sizeof(off_t) >= 8, "off_t must be 64-bit");
 #endif
+
+/* X68000のSCSIに存在する最小のブロック長。 */
+#define SCSI_HDD_MIN_BLOCK_SIZE 256u
 
 void scsi_media_changed(scsi_t *spc) {
     if (spc->media_gen == UINT64_MAX) {
@@ -18,6 +30,52 @@ void scsi_media_changed(scsi_t *spc) {
 }
 
 /* ---- HDD/MO (X68SCSI1) ---- */
+
+/* 64bitでファイルサイズを取得し、位置を先頭へ戻す。戻り値: 0=成功, -1=失敗。 */
+static int host_file_size(FILE *fp, uint64_t *out_size) {
+#ifdef _WIN32
+    if (_fseeki64(fp, 0, SEEK_END) != 0)
+        return -1;
+    __int64 size = _ftelli64(fp);
+#else
+    if (fseeko(fp, 0, SEEK_END) != 0)
+        return -1;
+    off_t size = ftello(fp);
+#endif
+    if (size < 0 || fseek(fp, 0, SEEK_SET) != 0)
+        return -1;
+    *out_size = (uint64_t)size;
+    return 0;
+}
+
+/* HDD/MOの総ブロック数をファイルサイズから決める。ヘッダ+0x0Aの値は単位が作成ツールに
+ * よって異なる(SxSIは1024B単位の最終LBA、Sharp純正は最終LBA)ため容量には使わず、
+ * 切り詰められたイメージの通知にだけ使う。戻り値: 0=成功, -1=接続できない。 */
+static int hdd_block_count(FILE *fp, const char *path, uint32_t blen, uint32_t header_blocks,
+                           uint32_t *out_blocks) {
+    if (blen < SCSI_HDD_MIN_BLOCK_SIZE)
+        return -1;
+    uint64_t size = 0;
+    if (host_file_size(fp, &size) != 0) {
+        fprintf(stderr, "SCSI: %s のサイズを取得できません\n", path);
+        return -1;
+    }
+    uint64_t blocks = size / blen;
+    if (blocks == 0 || blocks > UINT32_MAX)
+        return -1;
+    if (size % blen != 0)
+        fprintf(stderr,
+                "SCSI: %s のサイズ(%llu バイト)がブロック長(%u)の倍数ではありません。"
+                "端数 %llu バイトは使いません\n",
+                path, (unsigned long long)size, blen, (unsigned long long)(size % blen));
+    if (blocks < header_blocks)
+        fprintf(stderr,
+                "SCSI: %s のサイズ(%llu ブロック)がヘッダの値(%u ブロック)より小さいため、"
+                "ファイルのサイズを使います\n",
+                path, (unsigned long long)blocks, header_blocks);
+    *out_blocks = (uint32_t)blocks;
+    return 0;
+}
 
 static int attach_hdd(scsi_unit_t *unit, const char *path) {
     /* r+bで開けない(読み取り専用ボリューム・chmodされたMO等)場合はrbへ
@@ -39,8 +97,13 @@ static int attach_hdd(scsi_unit_t *unit, const char *path) {
         return -1;
     }
     uint32_t blen = ((uint32_t)hdr[8] << 8) | hdr[9];
-    uint32_t blocks = ((uint32_t)hdr[10] << 24) | ((uint32_t)hdr[11] << 16) |
-                      ((uint32_t)hdr[12] << 8) | hdr[13];
+    uint32_t header_blocks = ((uint32_t)hdr[10] << 24) | ((uint32_t)hdr[11] << 16) |
+                             ((uint32_t)hdr[12] << 8) | hdr[13];
+    uint32_t blocks = 0;
+    if (hdd_block_count(fp, path, blen, header_blocks, &blocks) != 0) {
+        fclose(fp);
+        return -1;
+    }
     unit->fp = fp;
     unit->bytes_per_record = blen;
     unit->disk_end_record = blocks;

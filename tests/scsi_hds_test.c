@@ -29,6 +29,15 @@
 #define OP_READ10  0x28u
 #define OP_WRITE10 0x2Au
 
+#ifndef _WIN32
+static int s_fail_ftello;
+
+/* サイズ取得の失敗を再現するためにlibcのftello()を差し替える。 */
+off_t ftello(FILE *fp) {
+    return s_fail_ftello ? (off_t)-1 : (off_t)ftell(fp);
+}
+#endif
+
 static void temp_path(char *buf, size_t n, const char *name) {
 #ifdef _WIN32
     win_get_temp_path(buf, (int)n, name);
@@ -203,9 +212,212 @@ static void test_access_beyond_4gb(void) {
 #endif
 }
 
+static uint32_t read_be32(const uint8_t *p) {
+    return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | p[3];
+}
+
+/* READ CAPACITYから総ブロック数を返す。 */
+static uint64_t capacity(x68k_bus_t *b) {
+    const uint8_t cdb[10] = {0x25u};
+    uint8_t d[8];
+    assert(send_cdb(b, cdb, 10) == PHASE_DATA_IN);
+    start_transfer(b, sizeof(d), 0x81u);
+    for (size_t i = 0; i < sizeof(d); i++)
+        d[i] = x68k_bus_read8(b, 0xE96035u);
+    (void)read_status(b);
+    return (uint64_t)read_be32(d) + 1u;
+}
+
+/* stderrへの出力をlogへ取り込みながら接続し、scsi insertの戻り値を返す。 */
+static int insert_captured(x68k_bus_t *b, const char *path, char *log, size_t log_size) {
+    log[0] = '\0';
+#ifdef _WIN32
+    (void)log_size;
+    return x68k_bus_scsi_insert(b, 0, path);
+#else
+    char log_path[300];
+    temp_path(log_path, sizeof(log_path), "scsi_hds_test.log");
+    fflush(stderr);
+    int saved = dup(STDERR_FILENO);
+    int fd = open(log_path, O_RDWR | O_CREAT | O_TRUNC, 0600);
+    assert(saved >= 0 && fd >= 0 && dup2(fd, STDERR_FILENO) >= 0);
+    int rc = x68k_bus_scsi_insert(b, 0, path);
+    fflush(stderr);
+    assert(dup2(saved, STDERR_FILENO) >= 0);
+    assert(lseek(fd, 0, SEEK_SET) == 0);
+    ssize_t n = read(fd, log, log_size - 1);
+    assert(n >= 0);
+    log[n] = '\0';
+    close(fd);
+    close(saved);
+    remove(log_path);
+    return rc;
+#endif
+}
+
+static int count_of(const char *s, const char *needle) {
+    int n = 0;
+    for (const char *p = strstr(s, needle); p; p = strstr(p + 1, needle))
+        n++;
+    return n;
+}
+
+typedef struct {
+    const char *name;
+    uint32_t blen, header_blocks;
+    uint64_t size;
+    uint64_t expected; /* 0=接続失敗 */
+    int warn_remainder, warn_truncated;
+} size_case_t;
+
+static void test_capacity_from_file_size(void) {
+    static const size_case_t cases[] = {
+        {"sharp", 512, 99, 512 * 100, 100, 0, 0},
+        {"sxsi", 512, 49, 512 * 100, 100, 0, 0},
+        {"header_zero", 512, 0, 512 * 100, 100, 0, 0},
+        {"header_huge", 512, 0xFFFFFFFFu, 512 * 100, 100, 0, 1},
+        {"truncated", 512, 200, 512 * 100, 100, 0, 1},
+        {"remainder", 512, 99, 512 * 100 + 16, 100, 1, 0},
+        {"blen0", 0, 16, 8192, 0, 0, 0},
+        {"blen255", 255, 16, 8192, 0, 0, 0},
+        {"blen256", 256, 31, 8192, 32, 0, 0},
+        {"blen2048", 2048, 3, 8192, 4, 0, 0},
+        {"header_only", 512, 16, HDR_LEN, 0, 0, 0},
+    };
+    char path[300];
+    temp_path(path, sizeof(path), "scsi_hds_test_size.HDS");
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        const size_case_t *c = &cases[i];
+        assert(make_image(path, c->blen, c->header_blocks, c->size));
+        x68k_bus_t *b = x68k_bus_create();
+        assert(b != NULL);
+        char log[1024];
+        int rc = insert_captured(b, path, log, sizeof(log));
+        assert((rc == 0) == (c->expected != 0));
+#ifndef _WIN32
+        assert(count_of(log, "倍数ではありません") == c->warn_remainder);
+        assert(count_of(log, "ファイルのサイズを使います") == c->warn_truncated);
+#endif
+        x68k_bus_destroy(b);
+        if (c->expected) {
+            b = open_bus(path);
+            assert(capacity(b) == c->expected);
+            x68k_bus_destroy(b);
+        }
+        printf("test_capacity_from_file_size[%s]: OK\n", c->name);
+    }
+
+    /* 16バイト未満と、署名の違うファイル。 */
+    FILE *fp = fopen(path, "wb");
+    assert(fp != NULL && fputs("X68SCSI1", fp) >= 0 && fclose(fp) == 0);
+    x68k_bus_t *b = x68k_bus_create();
+    assert(b != NULL);
+    assert(x68k_bus_scsi_insert(b, 0, path) != 0);
+    fp = fopen(path, "wb");
+    assert(fp != NULL && fputs("68SCSI1 ........", fp) >= 0 && fclose(fp) == 0);
+    assert(x68k_bus_scsi_insert(b, 0, path) != 0);
+    x68k_bus_destroy(b);
+    remove(path);
+}
+
+/* 容量の末尾は読み書きでき、超える要求は拒否されてファイルが伸びない。 */
+static void test_capacity_boundary(void) {
+    char path[300];
+    temp_path(path, sizeof(path), "scsi_hds_test_edge.HDS");
+    const uint64_t size = (uint64_t)BLOCK * SMALL_BLOCKS;
+    assert(make_image(path, BLOCK, 0x1000u, size));
+    x68k_bus_t *b = open_bus(path);
+    assert(rw10(b, OP_WRITE10, SMALL_BLOCKS - 1u, 1) == PHASE_DATA_OUT);
+    start_transfer(b, BLOCK, 0x82u);
+    for (int i = 0; i < BLOCK; i++)
+        x68k_bus_write8(b, 0xE96035u, 0x5Au);
+    assert(read_status(b) == 0x00);
+    assert(rw10(b, OP_READ10, SMALL_BLOCKS - 1u, 1) == PHASE_DATA_IN);
+    x68k_bus_destroy(b);
+    b = open_bus(path);
+    expect_rejected(b, OP_WRITE10, 10, SMALL_BLOCKS, 1);
+    expect_rejected(b, OP_WRITE10, 10, SMALL_BLOCKS - 1u, 2);
+    expect_rejected(b, OP_READ10, 10, SMALL_BLOCKS, 1);
+    assert(file_size(path) == size);
+    x68k_bus_destroy(b);
+    remove(path);
+    printf("test_capacity_boundary: OK\n");
+}
+
+/* READ(6)の21ビットLBAの上端を超える容量では、上端をまたぐ転送は成功する。 */
+static void test_read6_top_of_lba_range(void) {
+#ifndef _WIN32
+    char path[300];
+    temp_path(path, sizeof(path), "scsi_hds_test_read6.HDS");
+    if (make_image(path, BLOCK, 0, (uint64_t)BLOCK * 0x200000u)) {
+        x68k_bus_t *b = open_bus(path);
+        assert(rw6(b, OP_READ6, 0x1FFFFFu, 1) == PHASE_DATA_IN);
+        x68k_bus_destroy(b);
+        b = open_bus(path);
+        expect_rejected(b, OP_READ6, 6, 0x1FFFFFu, 2);
+        x68k_bus_destroy(b);
+        printf("test_read6_top_of_lba_range: OK\n");
+    } else {
+        printf("test_read6_top_of_lba_range: SKIP (cannot create)\n");
+    }
+    remove(path);
+#endif
+}
+
+/* 総ブロック数が32ビットに収まらないイメージは接続しない。 */
+static void test_too_many_blocks(void) {
+#ifndef _WIN32
+    char path[300];
+    temp_path(path, sizeof(path), "scsi_hds_test_2tb.HDS");
+    if (make_image(path, BLOCK, 0, (uint64_t)BLOCK << 32)) {
+        x68k_bus_t *b = x68k_bus_create();
+        assert(b != NULL);
+        assert(x68k_bus_scsi_insert(b, 0, path) != 0);
+        x68k_bus_destroy(b);
+        printf("test_too_many_blocks: OK\n");
+    } else {
+        printf("test_too_many_blocks: SKIP (cannot create)\n");
+    }
+    remove(path);
+#endif
+}
+
+/* サイズを取得できないとき(ftello()の差し替えで再現)は接続に失敗し、
+ * 接続済みのメディアは残る。別のイメージへの接続し直しでは容量が切り替わる。 */
+static void test_size_failure_and_reattach(void) {
+    char first[300], second[300];
+    temp_path(first, sizeof(first), "scsi_hds_test_first.HDS");
+    temp_path(second, sizeof(second), "scsi_hds_test_second.HDS");
+    assert(make_image(first, BLOCK, 0, (uint64_t)BLOCK * 8u));
+    assert(make_image(second, BLOCK, 0, (uint64_t)BLOCK * 24u));
+    x68k_bus_t *b = open_bus(first);
+#ifndef _WIN32
+    char log[1024];
+    s_fail_ftello = 1;
+    assert(insert_captured(b, second, log, sizeof(log)) != 0);
+    s_fail_ftello = 0;
+    assert(count_of(log, "サイズを取得できません") == 1);
+    assert(capacity(b) == 8u);
+#endif
+    assert(x68k_bus_scsi_insert(b, 0, second) == 0);
+    const uint8_t tur[6] = {0};
+    (void)send_cdb(b, tur, 6);
+    (void)read_status(b);
+    assert(capacity(b) == 24u);
+    x68k_bus_destroy(b);
+    remove(first);
+    remove(second);
+    printf("test_size_failure_and_reattach: OK\n");
+}
+
 int main(void) {
     test_range_check_no_overflow();
     test_access_beyond_4gb();
+    test_capacity_from_file_size();
+    test_capacity_boundary();
+    test_read6_top_of_lba_range();
+    test_too_many_blocks();
+    test_size_failure_and_reattach();
     printf("scsi_hds_test: all tests passed\n");
     return 0;
 }
