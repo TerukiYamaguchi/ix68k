@@ -6,8 +6,13 @@ ix68k の利用者に影響する変更を記録します。リリースは `vYY
 
 ## 未リリース
 
+## v20261225 (2026-12-25)
+
 ### 追加
 
+- 配布版: MCP で ix68k を操作する `ix68k-operate` Skill を同梱しました。展開先で起動した Claude Code
+  （`/ix68k-operate`）と Codex CLI（`$ix68k-operate`）から使えます。使い方は `docs/x68k-usage/mcp/mcp_llm_setup.md`
+  を参照してください。
 - F-line 命令（DOS コール `$FFxx`、`$FExx`、FPU 命令など）の呼び出しを、CPU を止めずに stderr へ 1 行ずつ
   記録する診断を追加しました。MCP の `diag_log(kind="fline", exclude="FFFF")`（ワイヤコマンドは
   `DIAG FLINE ON [EXCLUDE=XXXX,...]`）で切り替えます。命令語・呼び出し元の番地・SR・D0/D1/A0/A1・
