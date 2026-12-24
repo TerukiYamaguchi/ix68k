@@ -45,6 +45,7 @@ Release workflow・CMakeの `install()` 規則・配布用READMEはこのファ�
 | `tools-host/mcp/` | `tools-host/mcp/` の `ix68k_mcp_server.py`・`ix68k_wire.py`・`pyproject.toml`・`uv.lock`・`MCP_TOOLS.md`・`text_profiles/` と `README.md`（リポジトリの `tools-host/mcp/` をそのままコピーする） | ソースをビルドせず、`uv` だけでMCPサーバ機能をClaude Code等から使うため |
 | `.mcp.json` | リポジトリ直下の `.mcp.json` をコピーする。`uv run --project tools-host/mcp tools-host/mcp/ix68k_mcp_server.py` を `x68k-emulator` として登録する（展開先で `claude` を起動すれば読まれる） | MCPサーバの登録を手書きさせないため |
 | `AGENTS.md`、`CLAUDE.md` | `packaging/release/dist_AGENTS.md` と `dist_CLAUDE.md`（中身は `@AGENTS.md` の1行）をコピーする。展開先で起動したAIエージェントに、`README.md`・`docs/x68k-usage/`・`tools-host/mcp/MCP_TOOLS.md` を読む順序と守ることを示す（リポジトリの `AGENTS.md` / `CLAUDE.md` は開発者向けのため使わない） | Claude Code は `CLAUDE.md`、Codex は `AGENTS.md` を起動時に自動で読むため。案内が無いと、利用者が指示しない限りエージェントは `docs/x68k-usage/` の参照ルールを読まない |
+| `.claude/skills/ix68k-operate/`、`.agents/skills/ix68k-operate/` | リポジトリの `.claude/skills/ix68k-operate/` を両方へコピーする | Claude Code と Codex が ix68k 操作用 Skill を使えるようにするため |
 | `gamecontrollerdb.txt` | SDLゲームコントローラのマッピングDB | コントローラ入力を認識するため |
 | `ix68k.cfg.example` | `profiles/ix68k.cfg.example` からコピーする利用者向け設定テンプレート | ROM・メディアの配置例と設定開始点を提供するため |
 | `keyboard.cfg.example` | `profiles/keyboard.cfg.example` からコピーするキーボード設定テンプレート | ホストに合うキーボードprofileの設定開始点を提供するため |

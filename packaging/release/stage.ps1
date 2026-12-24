@@ -233,6 +233,11 @@ function Assemble-Package {
     # 展開先で起動したAIエージェントが docs\x68k-usage を参照するよう、案内を置く（Claude Code は CLAUDE.md、Codex は AGENTS.md を読む）。
     Copy-Item (Join-Path $Root "packaging\release\dist_AGENTS.md") (Join-Path $PkgDir "AGENTS.md")
     Copy-Item (Join-Path $Root "packaging\release\dist_CLAUDE.md") (Join-Path $PkgDir "CLAUDE.md")
+    foreach ($skillDir in ".claude\skills", ".agents\skills") {
+        $dest = Join-Path $PkgDir $skillDir
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        Copy-Item (Join-Path $Root ".claude\skills\ix68k-operate") $dest -Recurse
+    }
     Copy-Item (Join-Path $Root "docs\x68k-usage") (Join-Path $PkgDir "docs") -Recurse
     $license = Join-Path $Root "LICENSE"
     if (Test-Path $license) { Copy-Item $license $PkgDir } else { Log "WARN: LICENSE が未作成のため同梱していない" }
@@ -300,6 +305,7 @@ function Verify-Zip {
         "tools-x68k\ged\README.TXT", "tools-x68k\aiq\README.TXT", "tools-x68k\fntadr\README.TXT", "LICENSES\ymfm-BSD-3-Clause.txt", "LICENSES\SoftFloat-BSD-3-Clause.txt", "LICENSES\XEiJ-License.txt", "LICENSES\Sharp-Products-Users-Forum-License.txt", "ix68k.cfg.example", "keyboard.cfg.example", "README.md", "AGENTS.md", "CLAUDE.md", ".mcp.json",
         "tools-host\mcp\ix68k_mcp_server.py", "tools-host\mcp\ix68k_wire.py", "tools-host\mcp\pyproject.toml", "tools-host\mcp\uv.lock",
         "tools-host\mcp\MCP_TOOLS.md", "tools-host\mcp\text_profiles", "tools-host\mcp\README.md",
+        ".claude\skills\ix68k-operate\SKILL.md", ".agents\skills\ix68k-operate\SKILL.md",
         "tools-host\cgrom_gen\cgrom_gen.exe", "tools-host\cgrom_gen\README.md",
         "rom", "disk\BLANK.XDF", "docs\x68k-usage")
     foreach ($p in $required) {

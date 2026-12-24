@@ -227,6 +227,9 @@ assemble_package() {
     # 展開先で起動したAIエージェントが docs/x68k-usage を参照するよう、案内を置く（Claude Code は CLAUDE.md、Codex は AGENTS.md を読む）。
     cp "$ROOT/packaging/release/dist_AGENTS.md" "$pkg_dir/AGENTS.md"
     cp "$ROOT/packaging/release/dist_CLAUDE.md" "$pkg_dir/CLAUDE.md"
+    mkdir -p "$pkg_dir/.claude/skills" "$pkg_dir/.agents/skills"
+    cp -R "$ROOT/.claude/skills/ix68k-operate" "$pkg_dir/.claude/skills/"
+    cp -R "$ROOT/.claude/skills/ix68k-operate" "$pkg_dir/.agents/skills/"
     cp -R "$ROOT/docs/x68k-usage" "$pkg_dir/docs/"
     if [[ -f "$ROOT/LICENSE" ]]; then
         cp "$ROOT/LICENSE" "$pkg_dir/"
@@ -329,6 +332,7 @@ verify_zip() {
         "LICENSES/XEiJ-License.txt"
         "LICENSES/Sharp-Products-Users-Forum-License.txt"
         "ix68k.cfg.example" "keyboard.cfg.example" "README.md" "AGENTS.md" "CLAUDE.md"
+        ".claude/skills/ix68k-operate/SKILL.md" ".agents/skills/ix68k-operate/SKILL.md"
         ".mcp.json" "tools-host/mcp/ix68k_mcp_server.py" "tools-host/mcp/ix68k_wire.py" "tools-host/mcp/pyproject.toml"
         "tools-host/mcp/uv.lock" "tools-host/mcp/MCP_TOOLS.md" "tools-host/mcp/text_profiles" "tools-host/mcp/README.md"
         "tools-host/hu68disk/hu68disk" "tools-host/hu68disk/README.md" "tools-host/sram_switch/sram_switch"

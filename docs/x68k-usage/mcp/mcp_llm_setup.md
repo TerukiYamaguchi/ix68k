@@ -186,6 +186,20 @@ LM Studioの場合、MCP ツールを呼び出せるのは **function calling（
   （`.mcp.json`/`config.toml`登録済みなら追加操作は不要）
 - **LM Studio**: Chat 画面を開き、MCP サーバが有効になっていることを確認して会話する
 
+### ix68k 操作 Skill を使う
+
+リリースZIPには、操作資料を参照するための `ix68k-operate` Skill が同梱されています。
+ZIPの展開先を作業ディレクトリにして Claude Code または Codex CLI を起動し、ix68k の操作を依頼します。
+明示的に指定する場合は、Claude Code では `/ix68k-operate`、Codex CLI では `$ix68k-operate` を使います。
+
+Skill は資料の読み方を案内するもので、MCP サーバの登録や ix68k への接続は行いません。
+先にこのページの手順1〜3を完了してください。ZIP内の配置は Claude Code 用が
+`.claude/skills/ix68k-operate/`、Codex CLI 用が `.agents/skills/ix68k-operate/` です。
+
+リポジトリでは Skill の正本を `.claude/skills/ix68k-operate/` に置いており、
+Codex 用のディレクトリは自動作成されません。リリースZIP以外で Codex から使う場合は、
+正本を `.agents/skills/ix68k-operate/` にコピーしてから Codex を起動してください。
+
 ### プロンプト例
 
 ```
