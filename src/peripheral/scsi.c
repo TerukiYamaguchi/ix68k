@@ -426,7 +426,7 @@ static int scsi_unit_read(scsi_unit_t *unit, uint32_t lba, uint32_t nblocks, uin
 /* Read(6)/Read(10)共通処理: lba起点でnblocks分をunitのイメージからxfer_bufへ読み込み、
  * Data-Inフェーズへ遷移する。範囲外/バッファ超過なら0を返しCHECK CONDITIONにする。 */
 static int spc_read_blocks(scsi_t *spc, scsi_unit_t *unit, uint32_t lba, uint32_t nblocks) {
-    if (nblocks == 0 || lba + nblocks > unit->disk_end_record)
+    if (nblocks == 0 || (uint64_t)lba + nblocks > unit->disk_end_record)
         return 0;
     uint64_t total = (uint64_t)nblocks * unit->bytes_per_record;
     if (total > SCSI_XFER_BUF_SIZE)
@@ -440,7 +440,7 @@ static int spc_read_blocks(scsi_t *spc, scsi_unit_t *unit, uint32_t lba, uint32_
 /* Write(6)/Write(10)共通処理: lba/nblocksを保留し、xfer_bufへのData-Outフェーズへ
  * 遷移する。実際のfwriteはDATA_OUT完了(spc_transfer_complete)で行う。 */
 static int spc_write_blocks(scsi_t *spc, scsi_unit_t *unit, uint32_t lba, uint32_t nblocks) {
-    if (nblocks == 0 || lba + nblocks > unit->disk_end_record)
+    if (nblocks == 0 || (uint64_t)lba + nblocks > unit->disk_end_record)
         return 0;
     uint64_t total = (uint64_t)nblocks * unit->bytes_per_record;
     if (total > SCSI_XFER_BUF_SIZE)

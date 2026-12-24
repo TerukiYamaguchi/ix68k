@@ -2043,6 +2043,34 @@ target_include_directories(scsi_wp_test PRIVATE src include)
 target_link_libraries(scsi_wp_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME scsi_wp_test COMMAND scsi_wp_test)
 
+# SCSI HDSの容量・範囲チェック・大容量アクセスの単体テスト。
+add_executable(scsi_hds_test
+    tests/scsi_hds_test.c
+    src/bus/x68k_bus.c
+    src/bus/fpu_cir.c
+    src/bus/sram.c
+    src/peripheral/fdc.c
+    src/peripheral/mfp.c
+    src/peripheral/dmac.c
+    src/peripheral/adpcm_codec.c
+    src/peripheral/adpcm.c
+    src/peripheral/opm.c
+    src/audio/ym2151.c
+    src/peripheral/crtc.c
+    src/peripheral/rtc.c
+    src/peripheral/sprite.c
+    src/peripheral/hostdrv_remote.c
+    src/peripheral/sjis.c
+    src/peripheral/hostfile.c
+    src/peripheral/scsi.c
+    src/peripheral/sasi.c
+    src/peripheral/scc.c
+    ${WIN_COMPAT_SRC}
+)
+target_include_directories(scsi_hds_test PRIVATE src include)
+target_link_libraries(scsi_hds_test PRIVATE mc68000 ${ICONV_LIBRARY})
+add_test(NAME scsi_hds_test COMMAND scsi_hds_test)
+
 # SPCプログラム転送(DREG連続書き込み)によるCOMMANDフェーズの単体テスト。
 add_executable(scsi_dreg_cdb_test
     tests/scsi_dreg_cdb_test.c
