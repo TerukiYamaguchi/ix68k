@@ -365,6 +365,37 @@ static void test_memory(void) {
     printf("test_memory: OK\n");
 }
 
+/* MEM PEEK の上限（64KB）。256バイトずつ読んだ結果と一致すること（#18）。 */
+static void test_large_peek(void) {
+    enum { BASE = 0x010000, TOTAL = 0x10000, CHUNK = 256 };
+    static uint8_t whole[TOTAL], pieces[TOTAL];
+    static const char *const options[] = {"", " SUPER"};
+    char line[64];
+
+    for (int i = 0; i < TOTAL; i++)
+        x68k_bus_write_byte(s_bus, BASE + (uint32_t)i, (uint8_t)(i ^ (i >> 8)));
+
+    for (size_t o = 0; o < sizeof(options) / sizeof(options[0]); o++) {
+        for (int off = 0; off < TOTAL; off += CHUNK) {
+            snprintf(line, sizeof(line), "MEM PEEK %X %X%s", BASE + off, CHUNK, options[o]);
+            run(line);
+            assert(decode_reply(pieces + off, CHUNK) == CHUNK);
+        }
+        snprintf(line, sizeof(line), "MEM PEEK %X %X%s", BASE, TOTAL, options[o]);
+        run(line);
+        assert(decode_reply(whole, sizeof(whole)) == TOTAL);
+        assert(memcmp(whole, pieces, TOTAL) == 0);
+        assert(whole[0x1234] == (uint8_t)(0x1234 ^ 0x12));
+    }
+
+    /* 上限を超える長さは64KBへクランプされる。 */
+    snprintf(line, sizeof(line), "MEM PEEK %X %X", BASE, TOTAL + 1);
+    run(line);
+    assert(s_bin_len == TOTAL);
+
+    printf("test_large_peek: OK\n");
+}
+
 /* ---- 3. 大きな応答（回帰、base64廃止後） -------------- */
 
 static void test_large_reply(void) {
@@ -1145,6 +1176,7 @@ int main(void) {
     test_dispatch();
     test_memory();
     test_large_reply();
+    test_large_peek();
     test_argument_validation();
     test_breakpoint_lifecycle();
     test_paste_and_disasm();

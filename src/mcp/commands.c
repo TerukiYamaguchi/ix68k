@@ -839,6 +839,8 @@ static void mcp_cmd_mem_read(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
 
 #define MCP_MEM_PEEK_SUPER   "SUPER"
 #define MCP_FC_SUPER_PROGRAM 6u /* 68kファンクションコード: スーパーバイザプログラム空間 */
+/* MEM PEEK の1回の上限。副作用が無いので、大きな領域を1往復で読めるようにする（#18） */
+#define MCP_MEM_PEEK_MAX     65536u
 
 static void mcp_cmd_mem_peek(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
@@ -855,8 +857,8 @@ static void mcp_cmd_mem_peek(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
         len = (uint32_t)strtoul(endp + 1, &endp, 16);
         option = endp ? endp : "";
     }
-    if (len > 256)
-        len = 256;
+    if (len > MCP_MEM_PEEK_MAX)
+        len = MCP_MEM_PEEK_MAX;
     while (*option == ' ')
         ++option;
     bool supervisor = strcmp(option, MCP_MEM_PEEK_SUPER) == 0;
@@ -864,7 +866,7 @@ static void mcp_cmd_mem_peek(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
         mcp_err(MCP_ERR_BADARG, "usage: MEM PEEK <addr> <len> [SUPER]");
         return;
     }
-    uint8_t data[256];
+    static uint8_t data[MCP_MEM_PEEK_MAX];
     /* SUPER は現行SRに依らずスーパーバイザプログラム空間で読む
      * （ユーザーモード中でもカーネルテキストを読める）。 */
     int rc = supervisor

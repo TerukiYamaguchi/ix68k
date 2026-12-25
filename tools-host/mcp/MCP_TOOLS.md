@@ -808,7 +808,7 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `RING <PCRING\|REGRING\|CALLRING\|FAULTRING> [count]` | `OK` + 本文（テキストブロック。履歴リングのダンプ取得。記録のON/OFFは `DIAG` 側） |
 | `WATCH ON <addr> <len>` / `WATCH OFF` | `OK` |
 | `MEM READ <addr> <len>` | `OK` + 本文（生バイト列） |
-| `MEM PEEK <addr> <len> [SUPER]` | `OK` + 本文（生バイト列。非侵襲、I/Oの副作用なし）。`SUPER` は現行SRに依らずスーパーバイザプログラム空間（FC=6）で読みます。それ以外の第3引数は `ERR BADARG` |
+| `MEM PEEK <addr> <len> [SUPER]` | `OK` + 本文（生バイト列。非侵襲、I/Oの副作用なし）。`<len>` は最大 `10000`（65536 バイト）で、超える指定は切り詰めます（`MEM READ`・`MEM WRITE`・MCP ツール `read_memory` は最大 256 バイト）。`SUPER` は現行SRに依らずスーパーバイザプログラム空間（FC=6）で読みます。それ以外の第3引数は `ERR BADARG` |
 | `TEXT EVENTS` | `OK` + `TEV1`本文（IOCSおよび入口プローブのイベント。成功時に消費） |
 | `TEXT PROBE ADD <pc> <STRING\|CHAR\|CURSOR> <D0\|A0\|S+off> <size> <source> <probe> <encoding> [SUPER] [LEN=<値>[-<値>]] [IF=[<値>(+\|-)<hex>]==<hex>]` | `OK` / `ERR BADARG`。定義だけを蓄積します。`SUPER` はSR.S=1のヒットだけ採取する（ユーザーモード中の同一PC実行を除く）。任意キーワードは順不同・各1回。`LEN=` は STRING 専用で、NUL 終端でなく `値A-値B`（符号付き32bit、`値` は `Dn`/`An`/`S+hex`）バイトを読む（0以下は何も出さず、`size` で切り詰める）。`IF=` は `[値+off]`（32bit）が右辺に等しいときだけ採る（`SUPER` が必須。偽・読出し失敗は何も出さず `STATUS` に数える）。長すぎるトークン・重複・未知のキーワードは `ERR BADARG` |
 | `TEXT PROBE ENABLE` / `CLEAR` | `OK`。`ENABLE` が蓄積済み定義を一括有効化し、`CLEAR` は解除・破棄する |
