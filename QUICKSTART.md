@@ -27,8 +27,7 @@ ix68kを初めて起動するまでの手順です。ix68kの概要は [README.m
 動作条件は、macOS 26以降（Apple Silicon）、Linux（x86_64、glibc 2.34以上）、Windows 10以降（x64）です。
 詳しくは[README](README.md#動作条件)を参照してください。
 
-> GitHub Releasesでのビルド済みバイナリ配布は現在作成中です。配布開始前にソースから
-> 利用する場合は、[ビルド・実行手順](docs/ix68k-internals/build.md)を参照してください。
+ソースから利用する場合は、[ビルド・実行手順](docs/ix68k-internals/build.md)を参照してください。
 
 #### 2. ROM・ディスクイメージを用意する（必須）
 

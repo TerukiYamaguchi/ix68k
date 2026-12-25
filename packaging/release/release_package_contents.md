@@ -5,9 +5,8 @@ Release workflow・CMakeの `install()` 規則・配布用READMEはこのファ�
 リポジトリ内の配布設定例は `profiles/`、この文書と将来のステージング定義は
 `packaging/release/` に置く。
 
-> 状態: **手元配布**。Release workflow は作らず（GitHub Actions の無料枠を消費するため、Issue #268）、
-> 各OSのZIPをメンテナの手元で作って配布する。ここに記したファイルは、まだ
-> GitHub Releasesから取得できない。ZIP生成は `stage.sh`（macOS / Linux）と
+> 状態: **手元ビルド**。Release workflow は作らず（GitHub Actions の無料枠を消費するため、Issue #268）、
+> 各OSのZIPをメンテナの手元で作り、GitHub Releasesで配布する。ZIP生成は `stage.sh`（macOS / Linux）と
 > `stage.ps1`（Windows）で行え、それぞれ本書の条件を検証する。
 >
 > | OS | 作り方 | PGO（`packaging/release/pgo/`） |
