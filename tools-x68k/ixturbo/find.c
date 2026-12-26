@@ -20,13 +20,14 @@
 #ifndef IX_AT
 #define IX_AT(a)      ((const void *)(a))
 #define IX_ADDRESS(p) ((uint32_t)(p))
+#define IX_LONG(a)    (*(const uint32_t *)(a))
 #endif
 
 static struct ix_device *find_nul(void) {
     for (uint32_t a = SCAN_START; a < SCAN_END; a += 2) {
         const struct ix_device *d = IX_AT(a);
-        if (d->attr == NUL_ATTR && *(const uint32_t *)IX_AT(a + 14) == NAME_WORD0 &&
-            *(const uint32_t *)IX_AT(a + 18) == NAME_WORD1) {
+        if (d->attr == NUL_ATTR && IX_LONG(a + 14) == NAME_WORD0 &&
+            IX_LONG(a + 18) == NAME_WORD1) {
             if ((_dos_vernum() & 0xFFFF) == HUMAN302_VERSION && a != HUMAN302_NUL)
                 return 0;
             return (struct ix_device *)IX_AT(a);
@@ -47,8 +48,8 @@ static int same_name(const char *name) {
 /* コマンドで常駐した形は、ヘッダの 256 バイト前が常駐ブロックの先頭 */
 static int in_kept_block(uint32_t dev, uint32_t length) {
     uint32_t block = dev - 0x100;
-    uint32_t parent = *(const uint32_t *)IX_AT(block + 4);
-    uint32_t end = *(const uint32_t *)IX_AT(block + 8);
+    uint32_t parent = IX_LONG(block + 4);
+    uint32_t end = IX_LONG(block + 8);
     return (parent >> 24) == 0xFF && end >= dev + length;
 }
 
