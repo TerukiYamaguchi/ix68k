@@ -71,6 +71,10 @@ void iocs_key_wait_input_queued(void) {
 void iocs_key_wait_poll(x68k_bus_t *bus) {
     (void)bus;
 }
+void mcp_screenshot_refresh(x68k_bus_t *bus) {
+    (void)bus;
+}
+
 uint8_t *mcp_screenshot_make_ppm(x68k_bus_t *bus, int mask, int *out_len) {
     (void)bus;
     (void)mask;

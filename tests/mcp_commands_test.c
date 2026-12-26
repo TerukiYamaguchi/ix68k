@@ -75,6 +75,12 @@ void iocs_key_wait_poll(x68k_bus_t *bus) {
 }
 
 /* SCREENSHOTはレンダラ一式を要するので、長さだけ意味のあるダミーを返す。 */
+static int s_refresh_count;
+void mcp_screenshot_refresh(x68k_bus_t *bus) {
+    (void)bus;
+    s_refresh_count++;
+}
+
 uint8_t *mcp_screenshot_make_ppm(x68k_bus_t *bus, int mask, int *out_len) {
     (void)bus;
     (void)mask;
@@ -1169,8 +1175,11 @@ static void test_speed(void) {
     assert(s_app.speed_max == 1);
     assert_reply("SPEED NORMAL 1", "ERR BADARG\n");
     assert(s_app.speed_max == 1);
+    assert(s_refresh_count == 0); /* 拒否では作り直さない */
     assert_reply("SPEED NORMAL", "OK\n");
-    assert(s_app.speed_max == 0);
+    assert(s_app.speed_max == 0 && s_refresh_count == 1);
+    assert_reply("SPEED NORMAL", "OK\n");
+    assert(s_refresh_count == 1); /* 最速でなければ作り直さない */
     assert_reply("SPEED MAX X", "ERR BADARG\n");
     assert(s_app.speed_max == 0);
     assert(strncmp(run("SPEED FAST"), "ERR UNKNOWN ", 12) == 0);

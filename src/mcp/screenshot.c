@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+void mcp_screenshot_refresh(x68k_bus_t *bus) {
+    x68k_compose_frame(bus, s_app.framebuf, s_app.native_w, s_app.native_h);
+}
+
 uint8_t *mcp_screenshot_make_ppm(x68k_bus_t *bus, int mask, int *out_len) {
     int w = s_app.native_w;
     int h = s_app.native_h;

@@ -1879,21 +1879,24 @@ static void mcp_cmd_dbg_wait(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
 static const mcp_action_entry_t s_act_hello[] = {{NULL, mcp_cmd_hello}};
 static const mcp_action_entry_t s_act_reset[] = {{NULL, mcp_cmd_reset}};
 
-static void mcp_speed_set(const char *args, int speed_max) {
+static void mcp_speed_set(x68k_bus_t *bus, const char *args, int speed_max) {
     if (args[0] != '\0') {
         mcp_reply("ERR BADARG\n", 11);
         return;
     }
+    /* MAX の間は描画を間引くので、戻すときに画面を作り直す（直後の SCREENSHOT を古くしない） */
+    if (s_app.speed_max && !speed_max)
+        mcp_screenshot_refresh(bus);
     s_app.speed_max = speed_max;
     mcp_reply("OK\n", 3);
 }
 static void mcp_cmd_speed_max(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
-    (void)bus, (void)ctx;
-    mcp_speed_set(args, 1);
+    (void)ctx;
+    mcp_speed_set(bus, args, 1);
 }
 static void mcp_cmd_speed_normal(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
-    (void)bus, (void)ctx;
-    mcp_speed_set(args, 0);
+    (void)ctx;
+    mcp_speed_set(bus, args, 0);
 }
 static const mcp_action_entry_t s_act_speed[] = {{"MAX", mcp_cmd_speed_max},
                                                  {"NORMAL", mcp_cmd_speed_normal}};
