@@ -147,8 +147,8 @@ static void update_window_title(void) {
     const char *turbo = g_turbo_title ? " [TURBO]" : "";
     char title[384];
     if (g_capture_active)
-        SDL_snprintf(title, sizeof(title), "%s%s — Press %s to release mouse", g_base_title, turbo,
-                     g_capture_key_name);
+        SDL_snprintf(title, sizeof(title), "%s%s — Press %s to release mouse", g_base_title,
+                     turbo, g_capture_key_name);
     else
         SDL_snprintf(title, sizeof(title), "%s%s", g_base_title, turbo);
     SDL_SetWindowTitle(g_window, title);

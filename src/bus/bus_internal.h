@@ -317,7 +317,7 @@ struct x68k_bus {
     uint8_t *tvram;
     uint8_t *crtc_regs;
     crtc_t crtc;        /* CRTCラスターモデル・パレットARGB変換キャッシュ */
-    turbo_t turbo; /* $EA2000-$EA200F: 実行速度の指定 */
+    turbo_t turbo;      /* $EA2000-$EA200F: 実行速度の指定 */
     uint8_t dev_rtc_eb; /* 0xEAFFEB: RTC テストバイト（書き込み保持・読み返し用） */
     hostdrv_remote_t
         hostdrv_rd;      /* HOSTDRV リモートデバイス MMIO 裏口: COMMAND/STATUS/REG_A5/REG_D0 */

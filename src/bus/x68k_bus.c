@@ -1101,8 +1101,9 @@ static inline bool rtc_even_byte_fault(uint32_t addr) {
 }
 
 /* cpu_read8/cpu_write8 は CPU バスコールバック専用: read8/write8 に加えて
- * バスエラーを判定する。保護違反なら read8/write8 を呼ばない。x68k_bus_readN/writeN（デバッグ/IOCS _B_PEEK 等の
- * 裏口アクセス）は read8/write8 を直接呼び、これを経由しないようにする
+ * バスエラーを判定する。保護違反なら read8/write8 を呼ばない。
+ * x68k_bus_readN/writeN（デバッグ/IOCS _B_PEEK 等の裏口アクセス）は read8/write8 を
+ * 直接呼び、これを経由しないようにする
  * （CPU 実行と無関係のアクセスを誤ってバスエラー扱いしないため）。 */
 
 static inline bool cpu_read8(x68k_bus_t *b, uint32_t addr, uint8_t *out) {

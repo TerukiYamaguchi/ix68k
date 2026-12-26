@@ -1262,7 +1262,8 @@ int main(int argc, char *argv[]) {
         /* MCPのDBG_STEPはx68k_cycle_catchup()を直接呼ぶ。自動skipの状態を
          * 持ち込まず、単独ステップでは従来どおり画面を合成できるようにする。 */
         app_runtime_set_render_enabled(1);
-        /* ゲストが最速をやめたら、描画を間引いた画面を作り直す（直後の SCREENSHOT を古くしない） */
+        /* ゲストが最速をやめたら、描画を間引いた画面を作り直す
+         * （直後の SCREENSHOT を古くしない） */
         if (turbo_was_active && !x68k_bus_turbo_active(bus))
             mcp_screenshot_refresh(bus);
         mcp_tick(bus);
@@ -1283,7 +1284,8 @@ int main(int argc, char *argv[]) {
         if (frame_timing_is_hard_overload(rendered_this_frame, now, next_frame))
             hard_overload_count++;
         int render_next = !dbg_is_paused() && (!frameskip_enabled || now <= next_frame);
-        /* 最速（SPEED MAX / $EA2000）: 締め切りを待たず、描画を間引く。停止中は待つ（空回りしない）。 */
+        /* 最速（SPEED MAX / $EA2000）: 締め切りを待たず、描画を間引く。
+         * 停止中は待つ（空回りしない）。 */
         turbo_was_active = x68k_bus_turbo_active(bus);
         pal_set_turbo_indicator(turbo_was_active);
         const int unpaced = turbo_was_active && !dbg_is_paused();
