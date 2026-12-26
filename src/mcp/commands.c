@@ -1885,9 +1885,10 @@ static void mcp_speed_set(x68k_bus_t *bus, const char *args, int speed_max) {
         return;
     }
     /* MAX の間は描画を間引くので、戻すときに画面を作り直す（直後の SCREENSHOT を古くしない） */
-    if (s_app.speed_max && !speed_max)
+    const int was_max = x68k_bus_turbo_host(bus);
+    x68k_bus_set_turbo_host(bus, speed_max);
+    if (was_max && !speed_max)
         mcp_screenshot_refresh(bus);
-    s_app.speed_max = speed_max;
     mcp_reply("OK\n", 3);
 }
 static void mcp_cmd_speed_max(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {

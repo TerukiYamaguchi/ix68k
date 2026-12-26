@@ -30,6 +30,7 @@ $JoygetTestX = Join-Path $Root "tools-x68k\joyget_test\joyget_test.x"
 $GedX = Join-Path $Root "tools-x68k\ged\GED.X"
 $AiqX = Join-Path $Root "tools-x68k\aiq\aiq.x"
 $FntadrX = Join-Path $Root "tools-x68k\fntadr\fntadr.x"
+$IxturboX = Join-Path $Root "tools-x68k\ixturbo\ixturbo.x"
 $ToolsHostDir = "tools-host"
 $ToolsX68kDir = "tools-x68k"
 # ZIPに含めてはならないROM・メディアの拡張子
@@ -223,6 +224,7 @@ function Assemble-Package {
     Stage-X68kTool "ged" $GedX "GED.X"
     Stage-X68kTool "aiq" $AiqX "AIQ.X"
     Stage-X68kTool "fntadr" $FntadrX "FNTADR.X"
+    Stage-X68kTool "ixturbo" $IxturboX "IXTURBO.X"
     if (-not (Test-Path $BlankXdf)) { Die "BLANK.XDF が無い: $BlankXdf" }
     Copy-Item $BlankXdf (Join-Path $PkgDir "disk\BLANK.XDF")
     Stage-CgromGen
@@ -300,7 +302,7 @@ function Verify-Zip {
         "tools-host\hu68disk\hu68disk.exe", "tools-host\hu68disk\README.md",
         "tools-host\sram_switch\sram_switch.exe", "tools-host\sram_switch\README.md",
         "tools-x68k\hostdrv\HOSTDRV.SYS", "tools-x68k\hostfile\HOSTFILE.X", "tools-x68k\joyget_test\JOYGET_TEST.X",
-        "tools-x68k\ged\GED.X", "tools-x68k\aiq\AIQ.X", "tools-x68k\fntadr\FNTADR.X",
+        "tools-x68k\ged\GED.X", "tools-x68k\aiq\AIQ.X", "tools-x68k\fntadr\FNTADR.X", "tools-x68k\ixturbo\IXTURBO.X", "tools-x68k\ixturbo\README.TXT",
         "tools-x68k\hostdrv\README.TXT", "tools-x68k\hostfile\README.TXT", "tools-x68k\joyget_test\README.TXT",
         "tools-x68k\ged\README.TXT", "tools-x68k\aiq\README.TXT", "tools-x68k\fntadr\README.TXT", "LICENSES\ymfm-BSD-3-Clause.txt", "LICENSES\SoftFloat-BSD-3-Clause.txt", "LICENSES\XEiJ-License.txt", "LICENSES\Sharp-Products-Users-Forum-License.txt", "ix68k.cfg.example", "keyboard.cfg.example", "README.md", "AGENTS.md", "CLAUDE.md", ".mcp.json",
         "tools-host\mcp\ix68k_mcp_server.py", "tools-host\mcp\ix68k_wire.py", "tools-host\mcp\pyproject.toml", "tools-host\mcp\uv.lock",

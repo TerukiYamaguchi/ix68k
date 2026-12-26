@@ -65,8 +65,6 @@ typedef struct {
     uint64_t boot_time_us; /* IOCS _ONTIME用: ゲスト単調時計基準の起動時刻(us) */
     app_audio_state_t audio;
     audio_frame_buffers_t audio_buffers;
-    /* MCP の SPEED MAX。真ならメインループは実時間を待たない（RESET では変わらない）。 */
-    int speed_max;
     int trace_iocs;
     /* DIAG FLINE: 有効フラグと除外する命令語（mcp/fline_trace.h） */
     int trace_fline;

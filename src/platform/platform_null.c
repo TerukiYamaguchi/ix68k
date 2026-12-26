@@ -611,3 +611,7 @@ int pal_aux_window_take_file_dialog_result(char *out_path, int out_path_cap) {
     (void)out_path_cap;
     return 0;
 }
+
+void pal_set_turbo_indicator(int on) {
+    (void)on;
+}

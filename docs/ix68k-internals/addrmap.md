@@ -17,6 +17,7 @@
 | 0xE9E000–0xE9FFFF    | 8KB     | ⚡ バスエラー       | XB1 拡張ボード領域1（68000 の `fpu = on` / `68881` では `$E9E000-$E9E01F`、`68881-secondary` では `$E9E080-$E9E09F` の32Bだけ FPU-CIR（CZ-6BP1）として実装。既定の `fpu = off` は全域未装着、[詳細](support/fpu_cir_support.md)） |
 | 0xEA0100–0xEA0117    | 24B     | ✅ 実装済み        | HOSTFILE裏口MMIO（ホスト⇔ゲストのファイル1本転送） |
 | 0xEA0200–0xEA020F    | 16B     | ✅ 実装済み        | HOSTDRVリモートデバイス用MMIO（`HOSTDRV.SYS`が参照。旧$EA0000–$EA0027はFAT16合成方式時代の配置） |
+| 0xEA2000–0xEA200F    | 16B     | ✅ 実装済み        | 実行速度の切り替え（[設計](design/turbo_design.md)） |
 | 0xEAFF81–0xEAFF89（奇数） | 5B | ✅ 実装済み | X68030エリアセット。$200000–$BFFFFF を256KB単位でユーザアクセス禁止に設定 |
 | 0xEAFFEB | 1B | ✅ 実装済み | RTCテストバイト（書込み保持・読出し） |
 | 上記以外の0xEA0000–0xEAFFFF | 64KB弱 | ⚡ バスエラー | 拡張スロット未装着 |

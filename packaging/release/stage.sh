@@ -21,6 +21,7 @@ readonly JOYGET_TEST_X="$ROOT/tools-x68k/joyget_test/joyget_test.x"
 readonly GED_X="$ROOT/tools-x68k/ged/GED.X"
 readonly AIQ_X="$ROOT/tools-x68k/aiq/aiq.x"
 readonly FNTADR_X="$ROOT/tools-x68k/fntadr/fntadr.x"
+readonly IXTURBO_X="$ROOT/tools-x68k/ixturbo/ixturbo.x"
 readonly TOOLS_HOST_DIR="tools-host"
 readonly TOOLS_X68K_DIR="tools-x68k"
 # ZIPに含めてはならないROM・メディアの拡張子（大文字小文字を区別しない）
@@ -149,7 +150,7 @@ check_hostdrv() {
     [[ -f "$HOSTDRV_DIR/HOSTDRV.SYS" ]] || die "HOSTDRV.SYS が無い: $HOSTDRV_DIR"
     [[ -f "$HOSTFILE_X" ]] || die "hostfile.x が無い: $HOSTFILE_X"
     local f
-    for f in "$JOYGET_TEST_X" "$GED_X" "$AIQ_X" "$FNTADR_X"; do
+    for f in "$JOYGET_TEST_X" "$GED_X" "$AIQ_X" "$FNTADR_X" "$IXTURBO_X"; do
         [[ -f "$f" ]] || die "ゲスト用バイナリが無い: $f"
     done
 }
@@ -218,6 +219,7 @@ assemble_package() {
     stage_x68k_tool "$pkg_dir" ged "$GED_X" GED.X
     stage_x68k_tool "$pkg_dir" aiq "$AIQ_X" AIQ.X
     stage_x68k_tool "$pkg_dir" fntadr "$FNTADR_X" FNTADR.X
+    stage_x68k_tool "$pkg_dir" ixturbo "$IXTURBO_X" IXTURBO.X
     cp "$BLANK_XDF" "$pkg_dir/disk/BLANK.XDF"
     stage_mcp "$pkg_dir"
     stage_host_tools "$pkg_dir"
@@ -325,6 +327,7 @@ verify_zip() {
         "tools-host/ix68k-hostfile/ix68k-hostfile" "tools-host/ix68k-hostfile/README.md"
         "tools-x68k/hostdrv/HOSTDRV.SYS" "tools-x68k/hostfile/HOSTFILE.X" "tools-x68k/joyget_test/JOYGET_TEST.X"
         "tools-x68k/ged/GED.X" "tools-x68k/aiq/AIQ.X" "tools-x68k/fntadr/FNTADR.X"
+        "tools-x68k/ixturbo/IXTURBO.X" "tools-x68k/ixturbo/README.TXT"
         "tools-x68k/hostdrv/README.TXT" "tools-x68k/hostfile/README.TXT" "tools-x68k/joyget_test/README.TXT"
         "tools-x68k/ged/README.TXT" "tools-x68k/aiq/README.TXT" "tools-x68k/fntadr/README.TXT"
         "LICENSES/ymfm-BSD-3-Clause.txt"

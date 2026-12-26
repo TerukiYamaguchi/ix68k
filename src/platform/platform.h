@@ -20,6 +20,9 @@ void pal_quit(void);
 /* フレームバッファを画面に表示（ARGB8888、w×h ピクセル） */
 void pal_present_frame(const uint32_t *argb, int w, int h);
 
+/* 最速で実行中の表示（ウィンドウタイトルの [TURBO]）を切り替える。ヘッドレスは何もしない。 */
+void pal_set_turbo_indicator(int on);
+
 /* イベント処理（ウィンドウメッセージのポーリング） */
 void pal_poll_events(void);
 

@@ -293,7 +293,7 @@ void x68k_bus_snapshot_commit(x68k_bus_t *bus, const x68k_bus_snapshot_t *snap,
     struct {
         uint32_t ram_watch_addr, ram_watch_len;
         int boot_dev_watch_armed, boot_dev_read_seen, super_protect_enabled, nmi_pending;
-        uint8_t joy_port[2];
+        uint8_t joy_port[2], turbo_host;
         guest_clock_t guest_clock;
         int host_x, host_y;
         uint8_t btn_left, btn_right;
@@ -304,6 +304,7 @@ void x68k_bus_snapshot_commit(x68k_bus_t *bus, const x68k_bus_snapshot_t *snap,
               .super_protect_enabled = bus->super_protect_enabled,
               .nmi_pending = bus->nmi_pending,
               .joy_port = {bus->joy_port[0], bus->joy_port[1]},
+              .turbo_host = bus->turbo.host,
               .guest_clock = bus->guest_clock,
               .host_x = bus->scc.host_x,
               .host_y = bus->scc.host_y,
@@ -324,6 +325,7 @@ void x68k_bus_snapshot_commit(x68k_bus_t *bus, const x68k_bus_snapshot_t *snap,
     bus->nmi_pending = keep.nmi_pending;
     memcpy(bus->joy_port, keep.joy_port, sizeof(keep.joy_port));
     bus->guest_clock = keep.guest_clock;
+    bus->turbo.host = keep.turbo_host;
     bus->scc.host_x = keep.host_x;
     bus->scc.host_y = keep.host_y;
     bus->scc.btn_left = keep.btn_left;

@@ -17,6 +17,7 @@
 #include "mcp/sock_path.h"
 #include "mcp/port.h"
 #include "mcp/text_event.h"
+#include "mcp/screenshot.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -779,6 +780,7 @@ int main(int argc, char *argv[]) {
     uint64_t next_frame = pal_get_ticks_us() + frame_cycle_clock_next(&pacing_clock);
     uint64_t frameskip_log_at = next_frame + 1000000ULL;
     unsigned speed_max_frames = 0;
+    int turbo_was_active = 0;
     unsigned frameskip_count = 0;
     unsigned hard_overload_count = 0;
     app_runtime_set_render_enabled(1);
@@ -1229,7 +1231,7 @@ int main(int argc, char *argv[]) {
                     audio_dc_block_stereo(adpcm_out, no, &s_app.audio.adpcm_dc_state);
                     int16_t *mixed = s_app.audio_buffers.mixed;
                     audio_mix_sum_clip_stereo(opm_out, adpcm_out, no, mixed);
-                    if (!s_app.speed_max)
+                    if (!x68k_bus_turbo_active(bus))
                         pal_audio_queue(mixed, no);
                 }
             }
@@ -1260,6 +1262,9 @@ int main(int argc, char *argv[]) {
         /* MCPのDBG_STEPはx68k_cycle_catchup()を直接呼ぶ。自動skipの状態を
          * 持ち込まず、単独ステップでは従来どおり画面を合成できるようにする。 */
         app_runtime_set_render_enabled(1);
+        /* ゲストが最速をやめたら、描画を間引いた画面を作り直す（直後の SCREENSHOT を古くしない） */
+        if (turbo_was_active && !x68k_bus_turbo_active(bus))
+            mcp_screenshot_refresh(bus);
         mcp_tick(bus);
         if (x68k_bus_take_mouse_release(bus))
             pal_mouse_release();
@@ -1278,8 +1283,10 @@ int main(int argc, char *argv[]) {
         if (frame_timing_is_hard_overload(rendered_this_frame, now, next_frame))
             hard_overload_count++;
         int render_next = !dbg_is_paused() && (!frameskip_enabled || now <= next_frame);
-        /* SPEED MAX: 締め切りを待たず、描画を間引く。停止中は待つ（空回りしない）。 */
-        const int unpaced = s_app.speed_max && !dbg_is_paused();
+        /* 最速（SPEED MAX / $EA2000）: 締め切りを待たず、描画を間引く。停止中は待つ（空回りしない）。 */
+        turbo_was_active = x68k_bus_turbo_active(bus);
+        pal_set_turbo_indicator(turbo_was_active);
+        const int unpaced = turbo_was_active && !dbg_is_paused();
         if (unpaced) {
             render_next = ++speed_max_frames % SPEED_MAX_RENDER_INTERVAL == 0;
             next_frame = now; /* NORMAL に戻ったら、ここから締め切りを数え直す */

@@ -564,6 +564,8 @@ static uint8_t bus_read_expansion8(x68k_bus_t *b, uint32_t addr) {
         return hostdrv_remote_reg_read8(&b->hostdrv_rd, addr - HOSTDRV_RD_BASE);
     if (addr >= HOSTFILE_BASE && addr < HOSTFILE_END)
         return hostfile_reg_read8(&b->hostfile, addr - HOSTFILE_BASE);
+    if (addr >= TURBO_BASE && addr < TURBO_END)
+        return turbo_reg_read8(&b->turbo, addr - TURBO_BASE);
     if (addr >= DEV_BASE && addr < DEV_END) {
         if (addr >= 0xEAFF81u && addr <= 0xEAFF89u && (addr & 1u))
             return b->extended_area_set[(addr - 0xEAFF81u) >> 1];
@@ -929,6 +931,10 @@ static inline void write8(x68k_bus_t *b, uint32_t addr, uint8_t val) {
         hostfile_reg_write8(&b->hostfile, b->ram, RAM_BUF_SIZE, addr - HOSTFILE_BASE, val);
         return;
     }
+    if (addr >= TURBO_BASE && addr < TURBO_END) {
+        turbo_reg_write8(&b->turbo, addr - TURBO_BASE, val);
+        return;
+    }
     if (addr >= DEV_BASE && addr < DEV_END) {
         if (addr >= 0xEAFF81u && addr <= 0xEAFF89u && (addr & 1u)) {
             b->extended_area_set[(addr - 0xEAFF81u) >> 1] = val;
@@ -1026,6 +1032,7 @@ static inline int addr_in_bus_error_gap(x68k_bus_t *b, uint32_t addr) {
            (addr >= DEV_BASE && addr < DEV_END &&
             !(addr >= HOSTDRV_RD_BASE && addr < HOSTDRV_RD_END) &&
             !(addr >= HOSTFILE_BASE && addr < HOSTFILE_END) &&
+            !(addr >= TURBO_BASE && addr < TURBO_END) &&
             !(addr >= 0xEAFF81u && addr <= 0xEAFF89u && (addr & 1u)) && addr != 0xEAFFEBu) ||
            (addr >= SPRITE_END && addr < SRAM_BASE) || sprite_area_undecoded(b, addr);
 }
@@ -1107,6 +1114,9 @@ static inline bool cpu_write8(x68k_bus_t *b, uint32_t addr, uint8_t val) {
     /* 未デコードのスプライト領域は sp_ram 実配列なので、バスエラー時は書き込まない
      * （他の隙間領域は write8 側で元々書き込みを無視する）。 */
     if (sprite_area_undecoded(b, addr))
+        return false;
+    /* 速度レジスタは、バスエラーになる書き込みを反映しない */
+    if (!ok && addr >= TURBO_BASE && addr < TURBO_END)
         return false;
     write8(b, addr, val);
     return ok;
@@ -1535,6 +1545,10 @@ static bool bus_write_word_impl(void *ctx, uint32_t addr, uint16_t val) {
             write8(b, addr, (uint8_t)(val >> 8));
             write8(b, addr + 1, (uint8_t)val);
         }
+        if (ok && addr >= TURBO_BASE && addr + 1u < TURBO_END) {
+            write8(b, addr, (uint8_t)(val >> 8));
+            write8(b, addr + 1, (uint8_t)val);
+        }
         return ok;
     }
     if (fast_path && fpu_cir_word_access(b, addr))
@@ -1828,6 +1842,18 @@ void x68k_bus_set_mfp_soft_eoi(x68k_bus_t *bus, int enabled) {
 
 void x68k_bus_set_mfp_gpip_raster(x68k_bus_t *bus, int enabled) {
     bus->mfp.gpip_raster_enabled = enabled ? 1 : 0;
+}
+
+void x68k_bus_set_turbo_host(x68k_bus_t *bus, int on) {
+    bus->turbo.host = on ? 1u : 0u;
+}
+
+int x68k_bus_turbo_host(const x68k_bus_t *bus) {
+    return bus->turbo.host;
+}
+
+int x68k_bus_turbo_active(const x68k_bus_t *bus) {
+    return turbo_active(&bus->turbo);
 }
 
 void x68k_bus_set_super_protect(x68k_bus_t *bus, int enable) {
@@ -2719,6 +2745,7 @@ static void bus_reset_peripheral(void *ctx) {
      * 消す（再起動後に HOSTDRV.SYS が組み込まれたら改めて書かれる）。 */
     hostdrv_remote_reset();
     b->hostdrv_rd.drive = 0;
+    turbo_reset_guest(&b->turbo); /* RESET 命令でも通る */
 }
 
 /* MCP/ソフトリセット用の公開ラッパ（bus_reset_peripheral は mc68k_bus_t.reset_peripheral

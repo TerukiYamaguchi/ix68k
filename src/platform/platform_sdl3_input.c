@@ -15,7 +15,8 @@ static int g_capture_left, g_capture_right;
 static int g_capture_active;
 static int g_capture_release_pending;
 static char g_capture_key_name[32] = "F12";
-static char g_original_title[256];
+static char g_base_title[256]; /* 装飾を足す前のタイトル */
+static int g_turbo_title;
 
 static pal_mouse_position_fn g_mouse_position_fn = NULL; /* SCC ch B 供給先 */
 static pal_mouse_button_fn g_mouse_button_fn = NULL;
@@ -137,6 +138,29 @@ int pal_mouse_captured(void) {
     return g_capture_active;
 }
 
+/* 基本タイトルに、最速の表示とマウスキャプチャの案内を足して設定する。 */
+static void update_window_title(void) {
+    if (!g_window)
+        return;
+    if (g_base_title[0] == '\0')
+        SDL_strlcpy(g_base_title, SDL_GetWindowTitle(g_window), sizeof(g_base_title));
+    const char *turbo = g_turbo_title ? " [TURBO]" : "";
+    char title[384];
+    if (g_capture_active)
+        SDL_snprintf(title, sizeof(title), "%s%s — Press %s to release mouse", g_base_title, turbo,
+                     g_capture_key_name);
+    else
+        SDL_snprintf(title, sizeof(title), "%s%s", g_base_title, turbo);
+    SDL_SetWindowTitle(g_window, title);
+}
+
+void pal_set_turbo_indicator(int on) {
+    if (g_turbo_title == (on != 0))
+        return;
+    g_turbo_title = on != 0;
+    update_window_title();
+}
+
 void pal_mouse_release(void) {
     if (!pal_mouse_captured())
         return;
@@ -155,7 +179,7 @@ void pal_mouse_release(void) {
     if (g_mouse_button_fn)
         g_mouse_button_fn(g_mouse_ctx, 0, 0);
     SDL_ShowCursor();
-    SDL_SetWindowTitle(g_window, g_original_title);
+    update_window_title();
 }
 
 static void toggle_mouse_capture(void) {
@@ -165,7 +189,6 @@ static void toggle_mouse_capture(void) {
     }
     if (!g_window || !(SDL_GetWindowFlags(g_window) & SDL_WINDOW_INPUT_FOCUS))
         return;
-    SDL_strlcpy(g_original_title, SDL_GetWindowTitle(g_window), sizeof(g_original_title));
     if (!SDL_SetWindowRelativeMouseMode(g_window, true)) {
         pal_log("Mouse capture failed: %s\n", SDL_GetError());
         return;
@@ -177,10 +200,7 @@ static void toggle_mouse_capture(void) {
         g_mouse_button_fn(g_mouse_ctx, 0, 0);
     if (g_mouse_capture_fn)
         g_mouse_capture_fn(g_mouse_ctx, 1);
-    char title[384];
-    SDL_snprintf(title, sizeof(title), "%s — Press %s to release mouse", g_original_title,
-                 g_capture_key_name);
-    SDL_SetWindowTitle(g_window, title);
+    update_window_title();
 }
 
 void sdl_input_retry_mouse_release(void) {

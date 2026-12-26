@@ -16,6 +16,7 @@
 #include "app_internal.h"
 #include "app/checkpoint.h"
 #include "bus/x68k_bus.h"
+#include "peripheral/turbo.h"
 #include "mc68000/cpu.h"
 #include "mc68000/debug.h"
 #include "mcp/commands.h"
@@ -1168,21 +1169,38 @@ static void test_reset_ram_init(void) {
 
 /* SPEED: 状態の切り替えと、余分な引数・未知の動作の拒否。RESET では変わらない。 */
 static void test_speed(void) {
-    assert(s_app.speed_max == 0);
+    assert(x68k_bus_turbo_host(s_bus) == 0);
     assert_reply("SPEED MAX", "OK\n");
-    assert(s_app.speed_max == 1);
+    assert(x68k_bus_turbo_host(s_bus) == 1);
     run("RESET");
-    assert(s_app.speed_max == 1);
+    assert(x68k_bus_turbo_host(s_bus) == 1);
     assert_reply("SPEED NORMAL 1", "ERR BADARG\n");
-    assert(s_app.speed_max == 1);
+    assert(x68k_bus_turbo_host(s_bus) == 1);
     assert(s_refresh_count == 0); /* 拒否では作り直さない */
     assert_reply("SPEED NORMAL", "OK\n");
-    assert(s_app.speed_max == 0 && s_refresh_count == 1);
+    assert(x68k_bus_turbo_host(s_bus) == 0 && s_refresh_count == 1);
     assert_reply("SPEED NORMAL", "OK\n");
     assert(s_refresh_count == 1); /* 最速でなければ作り直さない */
     assert_reply("SPEED MAX X", "ERR BADARG\n");
-    assert(s_app.speed_max == 0);
+    assert(x68k_bus_turbo_host(s_bus) == 0);
     assert(strncmp(run("SPEED FAST"), "ERR UNKNOWN ", 12) == 0);
+    /* ゲストが常に最速でも、ホスト指定の解除で作り直すのは 1 回だけで、ゲストの指定は残る */
+    x68k_bus_write8(s_bus, TURBO_BASE + TURBO_REG_MODE, TURBO_MODE_ON);
+    const int refreshed = s_refresh_count;
+    assert_reply("SPEED MAX", "OK\n");
+    assert_reply("SPEED NORMAL", "OK\n");
+    assert_reply("SPEED NORMAL", "OK\n");
+    assert(s_refresh_count == refreshed + 1);
+    assert(x68k_bus_turbo_host(s_bus) == 0 && x68k_bus_turbo_active(s_bus));
+    /* デバッガの停止中も同じ。停止は解けない */
+    dbg_halt_whiteband();
+    const int paused_refreshed = s_refresh_count;
+    assert_reply("SPEED MAX", "OK\n");
+    assert_reply("SPEED NORMAL", "OK\n");
+    assert(dbg_is_paused() && s_refresh_count == paused_refreshed + 1);
+    assert(x68k_bus_turbo_active(s_bus));
+    dbg_continue();
+    x68k_bus_write8(s_bus, TURBO_BASE + TURBO_REG_MODE, TURBO_MODE_AUTO);
     printf("test_speed: OK\n");
 }
 

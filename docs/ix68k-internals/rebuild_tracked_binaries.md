@@ -13,6 +13,7 @@ m68k-xelf を持たない環境（Windows 機など）でもリリース ZIP を
 | `tools-x68k/ged/GED.X` | `tools-x68k/ged/` で `make` |
 | `tools-x68k/aiq/aiq.x` | `tools-x68k/aiq/` で `make` |
 | `tools-x68k/fntadr/fntadr.x` | `tools-x68k/fntadr/` で `make` |
+| `tools-x68k/ixturbo/ixturbo.x` | `tools-x68k/ixturbo/` で `make` |
 | `packaging/release/BLANK.XDF` | `hu68disk mkfs new.xdf`（下記） |
 
 ## ツールチェーン
@@ -31,7 +32,7 @@ make clean
 make
 ```
 
-作ったバイナリと追跡中のバイナリを `cmp` で比べます。上の版では、6 本とも一致することを確認しています。
+作ったバイナリと追跡中のバイナリを `cmp` で比べます。上の版では、7 本とも一致することを確認しています。
 版が違うと、コンパイラの出力が変わって一致しないことがあります。その場合は、動作確認をしてから
 差し替えます。
 
