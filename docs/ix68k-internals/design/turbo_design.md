@@ -102,8 +102,8 @@
 | バス | `src/bus/x68k_bus.c`、`src/bus/snapshot.c` | デコード、保護、リセット、スナップショット |
 | 実行ループ | `src/main.c` | 待ち時間、描画、音声、画面の作り直し、表示 |
 | MCP | `src/mcp/commands.c` | `SPEED` |
-| ゲスト | `tools-x68k/ixturbo/ixturbo.c` | `ixturbo.x` |
-| 常駐 | `tools-x68k/ixturbo/head.S`、`resident.c`、`match.c`、`drvmain.c`、`find.c`、`conf.c` | `ixturbodrv.x` |
+| ゲスト | `tools-x68k/ixturbo/src/ixturbo.c` | `ixturbo.x` |
+| 常駐 | `tools-x68k/ixturbo/src/head.S`、`resident.c`、`match.c`、`drvmain.c`、`find.c`、`conf.c` | `ixturbodrv.x` |
 
 ## 8. 互換性・既知の制約
 
