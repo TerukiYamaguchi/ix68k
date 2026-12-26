@@ -1878,6 +1878,25 @@ static void mcp_cmd_dbg_wait(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
 
 static const mcp_action_entry_t s_act_hello[] = {{NULL, mcp_cmd_hello}};
 static const mcp_action_entry_t s_act_reset[] = {{NULL, mcp_cmd_reset}};
+
+static void mcp_speed_set(const char *args, int speed_max) {
+    if (args[0] != '\0') {
+        mcp_reply("ERR BADARG\n", 11);
+        return;
+    }
+    s_app.speed_max = speed_max;
+    mcp_reply("OK\n", 3);
+}
+static void mcp_cmd_speed_max(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
+    (void)bus, (void)ctx;
+    mcp_speed_set(args, 1);
+}
+static void mcp_cmd_speed_normal(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
+    (void)bus, (void)ctx;
+    mcp_speed_set(args, 0);
+}
+static const mcp_action_entry_t s_act_speed[] = {{"MAX", mcp_cmd_speed_max},
+                                                 {"NORMAL", mcp_cmd_speed_normal}};
 static const mcp_action_entry_t s_act_interrupt[] = {{NULL, mcp_cmd_interrupt}};
 static const mcp_action_entry_t s_act_power[] = {{"OFF", mcp_cmd_power_off},
                                                  {"ON", mcp_cmd_power_on}};
@@ -1968,6 +1987,7 @@ static const mcp_action_entry_t s_act_snapshot[] = {
 static const mcp_group_entry_t s_groups[] = {
     MCP_GROUP("HELLO", s_act_hello),
     MCP_GROUP("RESET", s_act_reset),
+    MCP_GROUP("SPEED", s_act_speed),
     MCP_GROUP("INTERRUPT", s_act_interrupt),
     MCP_GROUP("POWER", s_act_power),
     MCP_GROUP("WHITEBAND", s_act_whiteband),

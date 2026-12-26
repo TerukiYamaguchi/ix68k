@@ -1160,6 +1160,23 @@ static void test_reset_ram_init(void) {
     printf("test_reset_ram_init: OK\n");
 }
 
+/* SPEED: 状態の切り替えと、余分な引数・未知の動作の拒否。RESET では変わらない。 */
+static void test_speed(void) {
+    assert(s_app.speed_max == 0);
+    assert_reply("SPEED MAX", "OK\n");
+    assert(s_app.speed_max == 1);
+    run("RESET");
+    assert(s_app.speed_max == 1);
+    assert_reply("SPEED NORMAL 1", "ERR BADARG\n");
+    assert(s_app.speed_max == 1);
+    assert_reply("SPEED NORMAL", "OK\n");
+    assert(s_app.speed_max == 0);
+    assert_reply("SPEED MAX X", "ERR BADARG\n");
+    assert(s_app.speed_max == 0);
+    assert(strncmp(run("SPEED FAST"), "ERR UNKNOWN ", 12) == 0);
+    printf("test_speed: OK\n");
+}
+
 /* HOSTDRV STATUS: 設定と通知（DRIVE レジスタ $EA020A への書き込み）があれば、ドライブ名と
  * ホストディレクトリ（空白を含みうるので行末まで）を返す。hostdrv_dir の設定は取り消せず、
  * 設定中は SNAPSHOT が NOTREADY になるため、main の最後に呼ぶ。 */
@@ -1174,6 +1191,7 @@ static void test_hostdrv_status(void) {
 int main(void) {
     setup();
     test_dispatch();
+    test_speed();
     test_memory();
     test_large_reply();
     test_large_peek();

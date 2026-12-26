@@ -85,8 +85,9 @@ static void checkpoint_host_cleanup(void) {
  * 取り戻すと、その間だけCRTC周期を超える速度で音声を生成してSDLの出力キューに
  * 滞留（＝恒久的な音の遅延）を作る。これを超えて遅れたら取り戻しを
  * 諦めて現在時刻へ同期し直す。 */
-#define FRAME_CATCHUP_LIMIT_US 100000ULL
-#define MFP_TICK_CYCLES        200
+#define FRAME_CATCHUP_LIMIT_US    100000ULL
+#define SPEED_MAX_RENDER_INTERVAL 10 /* SPEED MAX の間に描画するフレームの間隔 */
+#define MFP_TICK_CYCLES           200
 
 /* MFPのチャンク内同期用。debug_run経路は命令ごとに0へ戻るため同期しない（0を返す）。 */
 static int mfp_cycle_source(void *ctx) {
@@ -777,6 +778,7 @@ int main(int argc, char *argv[]) {
     frame_cycle_clock_set_period(&pacing_clock, 1000000u, 1, 60);
     uint64_t next_frame = pal_get_ticks_us() + frame_cycle_clock_next(&pacing_clock);
     uint64_t frameskip_log_at = next_frame + 1000000ULL;
+    unsigned speed_max_frames = 0;
     unsigned frameskip_count = 0;
     unsigned hard_overload_count = 0;
     app_runtime_set_render_enabled(1);
@@ -1227,7 +1229,8 @@ int main(int argc, char *argv[]) {
                     audio_dc_block_stereo(adpcm_out, no, &s_app.audio.adpcm_dc_state);
                     int16_t *mixed = s_app.audio_buffers.mixed;
                     audio_mix_sum_clip_stereo(opm_out, adpcm_out, no, mixed);
-                    pal_audio_queue(mixed, no);
+                    if (!s_app.speed_max)
+                        pal_audio_queue(mixed, no);
                 }
             }
         }
@@ -1275,14 +1278,20 @@ int main(int argc, char *argv[]) {
         if (frame_timing_is_hard_overload(rendered_this_frame, now, next_frame))
             hard_overload_count++;
         int render_next = !dbg_is_paused() && (!frameskip_enabled || now <= next_frame);
-        if (now < next_frame)
+        /* SPEED MAX: 締め切りを待たず、描画を間引く。停止中は待つ（空回りしない）。 */
+        const int unpaced = s_app.speed_max && !dbg_is_paused();
+        if (unpaced) {
+            render_next = ++speed_max_frames % SPEED_MAX_RENDER_INTERVAL == 0;
+            next_frame = now; /* NORMAL に戻ったら、ここから締め切りを数え直す */
+        } else if (now < next_frame) {
             pal_sleep_us(next_frame - now);
+        }
         next_frame += frame_us;
         if (now > next_frame + FRAME_CATCHUP_LIMIT_US) {
             next_frame = now + frame_us; /* 遅れすぎた分は取り戻さない */
             render_next = 1;
         }
-        if (!render_next)
+        if (!render_next && !unpaced)
             frameskip_count++;
         if (now >= frameskip_log_at) {
             if (frameskip_count != 0)
