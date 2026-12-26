@@ -28,7 +28,7 @@ dummyドライバのみ）です。ほかの環境は確認していません。
 | `.mcp.json` | Claude Code用のMCPサーバ登録（「AIエージェントから操作する」を参照。隠しファイルです） |
 | `AGENTS.md`、`CLAUDE.md` | AIエージェント向けの案内。展開先で起動したClaude CodeやCodexが自動で読み、`docs/x68k-usage/`の資料に従って操作します |
 | `tools-host/` | ホスト側のツール。`cgrom_gen`（互換CGROMの生成）、`ix68k-hostfile`（ファイル転送）、`mcp/`（MCPサーバ）、`hu68disk`（ディスクイメージの操作）、`sram_switch`（`sram.dat`の設定）、`aiq-bridge`（AIQ.Xのホスト側）など。ツールごとに説明（`README.md`）があります。`aiq-bridge`はmacOS / Linux版だけに入っています（`hu68disk`・`sram_switch`は全OSに入っています） |
-| `tools-x68k/` | Human68k側のツール（`HOSTDRV.SYS`、`GED.X`、`IXTURBO.X`、`IXTURBODRV.X`など）。ツールごとに説明（`README.TXT`。Human68k上で読めるようShift-JISです）があります |
+| `tools-x68k/` | Human68k側のツール（`HOSTDRV.SYS`、`GED.X`、`ixturbo.x`、`ixturbodrv.x`など）。ツールごとに説明（`README.TXT`。Human68k上で読めるようShift-JISです）があります |
 | `docs/x68k-usage/` | 利用ガイド・ソフトウェア操作リファレンス |
 | `LICENSES/` | 同梱するサードパーティのライセンス全文 |
 

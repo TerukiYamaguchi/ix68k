@@ -221,8 +221,8 @@ assemble_package() {
     stage_x68k_tool "$pkg_dir" ged "$GED_X" GED.X
     stage_x68k_tool "$pkg_dir" aiq "$AIQ_X" AIQ.X
     stage_x68k_tool "$pkg_dir" fntadr "$FNTADR_X" FNTADR.X
-    stage_x68k_tool "$pkg_dir" ixturbo "$IXTURBO_X" IXTURBO.X
-    install -m 644 "$IXTURBODRV_X" "$pkg_dir/tools-x68k/ixturbo/IXTURBODRV.X"
+    stage_x68k_tool "$pkg_dir" ixturbo "$IXTURBO_X" ixturbo.x
+    install -m 644 "$IXTURBODRV_X" "$pkg_dir/tools-x68k/ixturbo/ixturbodrv.x"
     install -m 644 "$IXTURBODRV_CNF" "$pkg_dir/tools-x68k/ixturbo/ixturbodrv.cnf"
     cp "$BLANK_XDF" "$pkg_dir/disk/BLANK.XDF"
     stage_mcp "$pkg_dir"
@@ -331,7 +331,7 @@ verify_zip() {
         "tools-host/ix68k-hostfile/ix68k-hostfile" "tools-host/ix68k-hostfile/README.md"
         "tools-x68k/hostdrv/HOSTDRV.SYS" "tools-x68k/hostfile/HOSTFILE.X" "tools-x68k/joyget_test/JOYGET_TEST.X"
         "tools-x68k/ged/GED.X" "tools-x68k/aiq/AIQ.X" "tools-x68k/fntadr/FNTADR.X"
-        "tools-x68k/ixturbo/IXTURBO.X" "tools-x68k/ixturbo/IXTURBODRV.X" "tools-x68k/ixturbo/ixturbodrv.cnf" "tools-x68k/ixturbo/README.TXT"
+        "tools-x68k/ixturbo/ixturbo.x" "tools-x68k/ixturbo/ixturbodrv.x" "tools-x68k/ixturbo/ixturbodrv.cnf" "tools-x68k/ixturbo/README.TXT"
         "tools-x68k/hostdrv/README.TXT" "tools-x68k/hostfile/README.TXT" "tools-x68k/joyget_test/README.TXT"
         "tools-x68k/ged/README.TXT" "tools-x68k/aiq/README.TXT" "tools-x68k/fntadr/README.TXT"
         "LICENSES/ymfm-BSD-3-Clause.txt"
