@@ -20,7 +20,7 @@ ix68kは、X68000用ソフトウェアを動かすだけでなく、開発し、
 - （ほぼ）C99とSDL3だけあればビルドできます。
 - ホスト上の`m68k-xelf-gcc`と`elf2x68k`で`.X`形式の実行ファイルをクロスビルドできます（[クロスビルド](docs/x68k-usage/development/cross_build.md)）。X68000上のGCC.Xでのネイティブビルドにも対応しています（[ネイティブビルド](docs/x68k-usage/development/native_build.md)）。
 - `HOSTDRV.SYS`により、ホスト側の作業ディレクトリをHuman68k側のドライブとして共有できます。MCPからは、稼働中のエミュレータとホストの間でファイルを1本ずつ転送するHOSTFILEも使えます（[ホストとゲストのファイル転送](docs/x68k-usage/guide/file_transfer.md)）。
-- `ixturbo.x`で、Human68k側から実行速度を切り替えられます。`ixturbo コマンド`はそのコマンドの間だけ最速で実行します。常駐版の`ixturbodrv.x`は、設定ファイルに書いたプログラム（`make.x`など）の実行中だけ自動で最速にします。
+- `ixturbo.x`で、Human68k側から実行速度を切り替えられます。`ixturbo コマンド`はそのコマンドの間だけ最速で実行します。常駐版の`ixturbodrv.x`は、設定ファイルに書いたプログラム（`make.x`など）の実行中だけ自動で最速にします（[使い方とインストール](tools-x68k/ixturbo/README.TXT)）。
 - ディスクイメージを操作（フォーマット、ホスト側からのファイルの読み書き、fsck）するhu68diskを同梱しています。
   XDF／HDSイメージに対して、`list`・`copy`・`del`・`extract`・`mkdir`・`rmdir`・`attr`・`mkfs`・`fsck`をコマンドラインから実行できます（[hu68disk](tools-host/hu68disk/README.md)）。
 - エージェントから操作できるテキストエディタGhostED（GED.X）を同梱しています。
