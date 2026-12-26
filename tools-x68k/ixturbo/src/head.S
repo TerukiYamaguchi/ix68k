@@ -1,6 +1,6 @@
 /* ixturbodrv.x の常駐部。先頭はデバイスヘッダ（drv.h の struct ix_device）。
  * DOS コールの差し替えは docs/ix68k-internals/design/turbo_design.md を参照。 */
-    .equ    WORK_SIZE,  810
+    .equ    WORK_SIZE,  2858
     .equ    W_FORM,     ix_header + 22 + 6
     .equ    W_OLD_EXEC, ix_header + 22 + 8
     .equ    W_OLD_EXIT, W_OLD_EXEC + 4

@@ -4,7 +4,8 @@
 void ix_try_activate(const uint8_t *psp);
 void ix_on_exit(const uint8_t *psp, int may_remove);
 
-/* _GETPDB の値からロードしたファイル名までの位置 */
+/* _GETPDB の値から実行パスとファイル名までの位置 */
+#define PSP_EXE_PATH 0x70
 #define PSP_EXE_NAME 0xB4
 
 static void set_request(uint8_t v) {
@@ -13,7 +14,8 @@ static void set_request(uint8_t v) {
 
 void ix_try_activate(const uint8_t *psp) {
     struct ix_work *w = &ix_header.work;
-    if (w->active || !ix_match(w->entries, w->count, (const char *)psp + PSP_EXE_NAME))
+    if (w->active || !ix_match(w->entries, w->count, (const char *)psp + PSP_EXE_PATH,
+                               (const char *)psp + PSP_EXE_NAME))
         return;
     w->active = (uint32_t)psp;
     set_request(1);

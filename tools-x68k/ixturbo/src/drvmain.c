@@ -115,7 +115,7 @@ static int load_config(const char *dir, int dir_len, const char *given) {
         message("設定ファイルのプログラム名が長すぎます");
         break;
     case IX_CONF_BAD_NAME:
-        message("設定ファイルにはパスのないファイル名を書いてください");
+        message("設定ファイルにはファイル名か、ドライブ名からのフルパスを書いてください");
         break;
     }
     return 0;

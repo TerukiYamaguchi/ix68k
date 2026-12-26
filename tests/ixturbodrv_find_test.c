@@ -51,7 +51,7 @@ static int failures;
 #define RESIDENT_AT  0x00040000u
 #define BLOCK_HEADER 0x100u
 
-static const struct ix_layout LAYOUT = {IX_STRATEGY_OFFSET, IX_INTERRUPT_OFFSET, 0x600u};
+static const struct ix_layout LAYOUT = {IX_STRATEGY_OFFSET, IX_INTERRUPT_OFFSET, 0x1000u};
 
 static struct ix_device *at(uint32_t a) {
     return (struct ix_device *)(fake + a);
@@ -210,6 +210,13 @@ static void test_resident(void) {
     make_resident(RESIDENT_AT + 0x1000, IX_FORM_DEVICE);
     at(RESIDENT_AT)->next = RESIDENT_AT + 0x1000;
     CHECK(find() == IX_UNKNOWN); /* 2 個 */
+
+    /* 作業域が小さかった版の strategy と interrupt の位置は、版違いとして扱う */
+    at(RESIDENT_AT)->next = IX_LINK_END;
+    make_resident(RESIDENT_AT, IX_FORM_DEVICE);
+    at(RESIDENT_AT)->strategy = RESIDENT_AT + 0x340u;
+    at(RESIDENT_AT)->interrupt = RESIDENT_AT + 0x348u;
+    CHECK(find() == IX_UNKNOWN);
 }
 
 int main(void) {

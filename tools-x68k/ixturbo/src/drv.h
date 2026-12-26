@@ -54,7 +54,7 @@ struct ix_device {
 } __attribute__((packed, aligned(2)));
 
 _Static_assert(offsetof(struct ix_device, work) == 22, "work offset");
-_Static_assert(sizeof(struct ix_work) == 810, "work size (head.S WORK_SIZE)");
+_Static_assert(sizeof(struct ix_work) == 2858, "work size (head.S WORK_SIZE)");
 
 #define IX_DEVICE_ATTR 0x8000u
 #define IX_LINK_END    0xFFFFFFFFu
