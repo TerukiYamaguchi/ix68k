@@ -74,6 +74,10 @@ void x68k_bus_set_super_protect(x68k_bus_t *bus, int enable);
 void x68k_bus_set_turbo_host(x68k_bus_t *bus, int on);
 int x68k_bus_turbo_host(const x68k_bus_t *bus);
 int x68k_bus_turbo_active(const x68k_bus_t *bus);
+/* 起動時の最速（turbo_boot）。arm は起動とリセット操作のたびに、end は起動の完了で呼ぶ。 */
+void x68k_bus_set_turbo_boot(x68k_bus_t *bus, int enabled);
+void x68k_bus_arm_turbo_boot(x68k_bus_t *bus);
+void x68k_bus_end_turbo_boot(x68k_bus_t *bus);
 
 /*
  * 指定範囲へのRAM書き込みをpal_log()へ記録するデバッグウォッチ。

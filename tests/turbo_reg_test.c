@@ -121,6 +121,76 @@ static void test_reset_and_snapshot(void) {
 }
 
 /* ユーザーモードの書き込みはバスエラーになり、状態を変えない。 */
+static void test_boot(void) {
+    x68k_bus_reset_peripheral(s_bus);
+    x68k_bus_arm_turbo_boot(s_bus); /* 既定は無効 */
+    assert(rd8(REG(TURBO_REG_STATE)) == 0);
+    x68k_bus_set_turbo_boot(s_bus, 1);
+    assert(rd8(REG(TURBO_REG_STATE)) == 0); /* 次の起動かリセット操作から */
+    x68k_bus_arm_turbo_boot(s_bus);
+    assert(rd8(REG(TURBO_REG_STATE)) == 1);
+    assert(rd8(REG(TURBO_REG_MODE)) == TURBO_MODE_AUTO);
+
+    /* 要求、範囲外の値、SPEED、CPU の RESET 命令では残る */
+    wr8(REG(TURBO_REG_REQUEST), 0);
+    assert(rd8(REG(TURBO_REG_STATE)) == 1);
+    wr8(REG(TURBO_REG_MODE), TURBO_MODE_OFF + 1u);
+    assert(rd8(REG(TURBO_REG_STATE)) == 1);
+    x68k_bus_set_turbo_host(s_bus, 1);
+    x68k_bus_set_turbo_host(s_bus, 0);
+    assert(rd8(REG(TURBO_REG_STATE)) == 1);
+    x68k_bus_reset_peripheral(s_bus);
+    assert(rd8(REG(TURBO_REG_STATE)) == 1);
+
+    /* モードの同値書き戻しでも終わる */
+    wr8(REG(TURBO_REG_MODE), TURBO_MODE_AUTO);
+    assert(rd8(REG(TURBO_REG_STATE)) == 0);
+    x68k_bus_reset_peripheral(s_bus); /* CPU の RESET 命令では立ち直らない */
+    assert(rd8(REG(TURBO_REG_STATE)) == 0);
+    /* 起動の完了でも終わる */
+    x68k_bus_arm_turbo_boot(s_bus);
+    x68k_bus_end_turbo_boot(s_bus);
+    assert(rd8(REG(TURBO_REG_STATE)) == 0);
+    /* ワードでも終わる */
+    x68k_bus_arm_turbo_boot(s_bus);
+    x68k_bus_write16(s_bus, REG(TURBO_REG_MODE), 0);
+    assert(rd8(REG(TURBO_REG_STATE)) == 0);
+    /* ロングの一部として届くモードでも終わる */
+    x68k_bus_arm_turbo_boot(s_bus);
+    x68k_bus_write32(s_bus, REG(TURBO_REG_VERSION), 0x00010000u);
+    assert(rd8(REG(TURBO_REG_STATE)) == 0);
+
+    /* 保護違反の書き込みでは残る */
+    x68k_bus_arm_turbo_boot(s_bus);
+    x68k_bus_set_super_protect(s_bus, 1);
+    assert(!mc68k_is_supervisor(s_cpu));
+    assert(!s_hooks.write_byte(s_hooks.ctx, REG(TURBO_REG_MODE), TURBO_MODE_AUTO));
+    x68k_bus_set_super_protect(s_bus, 0);
+    assert(x68k_bus_turbo_active(s_bus));
+
+    /* スナップショットは boot を復元し、設定は現在値を保つ */
+    x68k_snapshot_status_t status;
+    x68k_bus_guest_clock_set_paused(s_bus, 1);
+    for (int saved = 0; saved <= 1; saved++) {
+        x68k_bus_set_turbo_boot(s_bus, saved);
+        x68k_bus_arm_turbo_boot(s_bus);
+        x68k_bus_snapshot_t *snap = x68k_bus_snapshot_create(s_bus, &status);
+        assert(snap);
+        x68k_bus_set_turbo_boot(s_bus, !saved);
+        x68k_bus_arm_turbo_boot(s_bus);
+        x68k_bus_restore_plan_t *plan = x68k_bus_snapshot_prepare(s_bus, snap, &status);
+        assert(plan);
+        x68k_bus_snapshot_commit(s_bus, snap, plan);
+        x68k_bus_snapshot_destroy(snap);
+        assert(x68k_bus_turbo_active(s_bus) == saved);
+        x68k_bus_arm_turbo_boot(s_bus);
+        assert(x68k_bus_turbo_active(s_bus) == !saved);
+    }
+    x68k_bus_guest_clock_set_paused(s_bus, 0);
+    x68k_bus_set_turbo_boot(s_bus, 0);
+    x68k_bus_arm_turbo_boot(s_bus);
+}
+
 static void test_user_mode_write(void) {
     x68k_bus_write32(s_bus, 0, INITIAL_SSP);
     x68k_bus_write32(s_bus, 4, CODE_ADDR);
@@ -148,6 +218,7 @@ int main(void) {
     test_neighbors();
     test_reset_and_snapshot();
     test_user_mode_write();
+    test_boot(); /* ユーザーモードの CPU を使うので、この順 */
     teardown();
     printf("turbo_reg_test: OK\n");
     return 0;

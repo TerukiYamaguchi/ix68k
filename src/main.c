@@ -553,6 +553,8 @@ int main(int argc, char *argv[]) {
     if (s_mfp_soft_eoi_enabled)
         pal_log("MFP soft-EOI: on (VR S-bit / ISR in-service gating enabled)\n");
     x68k_bus_set_mfp_gpip_raster(bus, s_mfp_gpip_raster_enabled);
+    x68k_bus_set_turbo_boot(bus, cfg.turbo_boot);
+    x68k_bus_arm_turbo_boot(bus);
     if (!s_mfp_gpip_raster_enabled)
         pal_log("MFP GPIP raster model: off (bit7/bit4 use read-phase approximation)\n");
     pal_key_set_callbacks(mfp_usart_rx_push_cb, mfp_usart_rx_clear_cb, bus);
@@ -697,7 +699,7 @@ int main(int argc, char *argv[]) {
     x68k_bus_dmac_set_cycle_source(bus, dmac_cycle_source, cpu);
     mc68k_set_trap_handler(cpu, iocs_handler, bus);
     /* DIAG FLINE 用の Line-F 通知。無効な間はフック内で即座に戻る。 */
-    mc68k_set_linef_hook(cpu, fline_trace_hook, NULL);
+    mc68k_set_linef_hook(cpu, app_linef_hook, bus);
     /* PC履歴リングバッファ(PCRING)は既定オフ。-pcring true または MCP DIAG PCRING ON
      * で有効化。診断ログを有効化する経路とは独立して明示的に停止できる。 */
     if (cfg.pcring) {

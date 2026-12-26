@@ -1,4 +1,4 @@
-/* ixturbodrv.x の常駐部。先頭はデバイスヘッダ（drv.h の struct ix_device）。
+/* turbodrv.x の常駐部。先頭はデバイスヘッダ（drv.h の struct ix_device）。
  * DOS コールの差し替えは docs/ix68k-internals/design/turbo_design.md を参照。 */
     .equ    WORK_SIZE,  2858
     .equ    W_FORM,     ix_header + 22 + 6
@@ -18,7 +18,7 @@ ix_header:
     .word   0x8000              /* キャラクタデバイス */
     .long   ix_strategy
     .long   ix_interrupt
-    .ascii  "IXTURBO "
+    .ascii  "TURBO   "
     .space  WORK_SIZE           /* struct ix_work。常駐時に初期化する */
 
 ix_strategy:

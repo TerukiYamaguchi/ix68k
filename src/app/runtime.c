@@ -1,5 +1,6 @@
 #include "app_internal.h"
 #include "mcp/debugger.h"
+#include "mcp/fline_trace.h"
 #include "mcp/perf.h"
 #include "mcp/text_event.h"
 #include "peripheral/mfp.h"
@@ -150,6 +151,7 @@ void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
     /* 埋めた後に、リセットベクタ・ベクタ2〜63・RTEスタブ（$000000-$000103）を書き戻す。 */
     x68k_bus_reset_vectors(bus);
     x68k_bus_reset_peripheral(bus);
+    x68k_bus_arm_turbo_boot(bus);
     /* 周辺（OPM/ADPCM）は止まってもSDLの出力キューに積んだ分は残るため、
      * 明示的に捨てないとリセット前の音が滞留分だけ鳴り続ける。 */
     pal_audio_reset();
@@ -166,6 +168,15 @@ void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
     /* リセットで常駐ドライバの状態も失われるため、ANKフォント差し替え報告
      *もクリアしてROM固定オフセット参照に戻す。 */
     x68k_bus_clear_ank_font_override(bus);
+}
+
+/* Human68k の DOS _GETS の命令語。COMMAND.X はプロンプトで呼び、バッチの実行中は呼ばない。 */
+#define DOS_GETS_OPWORD 0xFF0Au
+
+void app_linef_hook(mc68k_state_t *cpu, uint32_t pc, uint16_t opword, void *ctx) {
+    fline_trace_hook(cpu, pc, opword, NULL);
+    if (opword == DOS_GETS_OPWORD)
+        x68k_bus_end_turbo_boot(ctx);
 }
 
 void app_force_fd0_boot_begin(x68k_bus_t *bus) {

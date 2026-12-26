@@ -1,6 +1,6 @@
-/* 常駐している ixturbodrv の検出。デバイスの連なりを読むだけで、常駐部は呼ばない。 */
-#ifndef IXTURBO_FIND_H
-#define IXTURBO_FIND_H
+/* 常駐している turbodrv の検出。デバイスの連なりを読むだけで、常駐部は呼ばない。 */
+#ifndef TURBO_FIND_H
+#define TURBO_FIND_H
 
 #include "drv.h"
 
@@ -10,7 +10,7 @@ enum ix_find_result {
     IX_UNKNOWN, /* 連なりが読めない、版が違う、複数ある */
 };
 
-/* 常駐部の形（自分の実行ファイルと同じ版の寸法）。ixturbo.x は常駐部を持たないので引数で渡す */
+/* 常駐部の形（自分の実行ファイルと同じ版の寸法）。turbo.x は常駐部を持たないので引数で渡す */
 struct ix_layout {
     uint32_t strategy;  /* ヘッダからの位置 */
     uint32_t interrupt;

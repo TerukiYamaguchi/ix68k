@@ -108,6 +108,10 @@ typedef struct {
 /* ROM ベクタ、周辺機器、CPU、デバッグ状態の順にマシン全体をリセットする。
  * メインRAMの初期化は起動時設定（s_app.ram_init）に従う。 */
 void app_reset_machine(x68k_bus_t *bus);
+/* mc68k_set_linef_hook() に登録する（ctx はバス）。DIAG FLINE の記録と、起動時の最速の解除。
+ * 最初の行入力（DOS _GETS）で起動は完了したので turbo_boot の最速を終える。キーの確認だけの
+ * ポーリングでは終えない。 */
+void app_linef_hook(mc68k_state_t *cpu, uint32_t pc, uint16_t opword, void *ctx);
 
 /* app_reset_machine() と同じだが、メインRAMの初期化を ram_init で指定する（NULL なら
  * 起動時設定）。埋めるのはリセットベクタを書き戻す前。result（NULL 可）に実際に行った

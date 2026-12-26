@@ -1,5 +1,5 @@
 /*
- * ixturbodrv.x: 設定したプログラムの実行中だけ最速にする常駐プログラム（Issue #20）。
+ * turbodrv.x: 設定したプログラムの実行中だけ最速にする常駐プログラム（Issue #20）。
  * このファイルは常駐と解除の処理で、常駐範囲の外に置かれる。標準ライブラリは使わない。
  */
 #include <x68k/dos.h>
@@ -234,7 +234,7 @@ static int release(void) {
     }
     uint16_t form = dev->work.form;
     if (form == IX_FORM_COMMAND && is_open(dev)) {
-        message("デバイス IXTURBO が開かれているので解除できません");
+        message("デバイス TURBO が開かれているので解除できません");
         return EXIT_ERROR;
     }
 

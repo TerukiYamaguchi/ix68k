@@ -1,4 +1,4 @@
-/* ixturbodrv の常駐検出の境界条件。ゲストの主記憶を配列で代用して find.c を動かす。 */
+/* turbodrv の常駐検出の境界条件。ゲストの主記憶を配列で代用して find.c を動かす。 */
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,7 +84,7 @@ static void make_header(uint32_t a) {
     struct ix_device *d = at(a);
     d->next = IX_LINK_END;
     d->attr = IX_DEVICE_ATTR;
-    memcpy(d->name, "IXTURBO ", 8);
+    memcpy(d->name, "TURBO   ", 8);
 }
 
 static void make_resident(uint32_t a, uint16_t form) {
@@ -231,6 +231,6 @@ int main(void) {
     free(fake);
     if (failures)
         return 1;
-    puts("ixturbodrv find: OK");
+    puts("turbodrv find: OK");
     return 0;
 }

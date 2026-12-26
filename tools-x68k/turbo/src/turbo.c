@@ -1,5 +1,5 @@
 /*
- * ixturbo.x: 実行速度をゲストから切り替えるコマンド（Issue #20）。
+ * turbo.x: 実行速度をゲストから切り替えるコマンド（Issue #20）。
  * レジスタ仕様は docs/ix68k-internals/design/turbo_design.md。
  */
 #include <stdint.h>
@@ -13,7 +13,7 @@
 #include "resident_len.h"
 
 /* 改名に備え、ツール名はここだけで定義する */
-#define TOOL_NAME "ixturbo"
+#define TOOL_NAME "turbo"
 
 #define TURBO_BASE        0x00EA2000u
 #define TURBO_REG_ID      (TURBO_BASE + 0x0u)
@@ -62,7 +62,7 @@ static int detect(void) {
     return version >= TURBO_MIN_VERSION;
 }
 
-/* ixturbodrv が常駐しているか */
+/* turbodrv が常駐しているか */
 static enum ix_find_result find_driver(void) {
     const struct ix_layout layout = {IX_STRATEGY_OFFSET, IX_INTERRUPT_OFFSET, IX_RESIDENT_LENGTH};
     struct ix_device *dev, *head, *tail;

@@ -37,7 +37,7 @@ static struct ix_device *find_nul(void) {
 }
 
 static int same_name(const char *name) {
-    static const char expected[8] = {'I', 'X', 'T', 'U', 'R', 'B', 'O', ' '};
+    static const char expected[8] = {'T', 'U', 'R', 'B', 'O', ' ', ' ', ' '};
     for (int i = 0; i < 8; i++) {
         if (name[i] != expected[i])
             return 0;

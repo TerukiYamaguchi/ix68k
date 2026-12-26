@@ -263,6 +263,26 @@ int main(void) {
     assert(cfg.text_auto_probe == 0);
     assert(remove("text_auto_probe_config_test.cfg") == 0);
 
+    /* turbo_boot: 既定は無効。.cfg と CLI で指定でき、CLI が .cfg より優先される。 */
+    char *turbo_boot_default_argv[] = {"x68000", "-no-config"};
+    assert(load_config(2, turbo_boot_default_argv, &cfg, &opt) == 0);
+    assert(cfg.turbo_boot == 0);
+    FILE *turbo_boot_file = fopen("turbo_boot_config_test.cfg", "w");
+    assert(turbo_boot_file);
+    fputs("turbo_boot = true\n", turbo_boot_file);
+    assert(fclose(turbo_boot_file) == 0);
+    char *turbo_boot_cfg_argv[] = {"x68000", "-config", "turbo_boot_config_test.cfg"};
+    assert(load_config(3, turbo_boot_cfg_argv, &cfg, &opt) == 0);
+    assert(cfg.turbo_boot == 1);
+    char *turbo_boot_cli_off_argv[] = {"x68000", "-config", "turbo_boot_config_test.cfg",
+                                       "-turbo-boot", "false"};
+    assert(load_config(5, turbo_boot_cli_off_argv, &cfg, &opt) == 0);
+    assert(cfg.turbo_boot == 0);
+    char *turbo_boot_cli_on_argv[] = {"x68000", "-no-config", "-turbo-boot", "true"};
+    assert(load_config(4, turbo_boot_cli_on_argv, &cfg, &opt) == 0);
+    assert(cfg.turbo_boot == 1);
+    assert(remove("turbo_boot_config_test.cfg") == 0);
+
     FILE *keyboard_file = fopen("keyboard_config_test.cfg", "w");
     assert(keyboard_file);
     fputs("xf1_hotkey = ctrl+f1\nkigou = ctrl+f6\nmouse_capture_hotkey = ctrl+f12\nprofile = pc_us_keypad\n", keyboard_file);

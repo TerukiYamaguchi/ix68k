@@ -1881,6 +1881,18 @@ int x68k_bus_turbo_active(const x68k_bus_t *bus) {
     return turbo_active(&bus->turbo);
 }
 
+void x68k_bus_set_turbo_boot(x68k_bus_t *bus, int enabled) {
+    bus->turbo.boot_config = enabled ? 1u : 0u;
+}
+
+void x68k_bus_arm_turbo_boot(x68k_bus_t *bus) {
+    turbo_arm_boot(&bus->turbo);
+}
+
+void x68k_bus_end_turbo_boot(x68k_bus_t *bus) {
+    turbo_end_boot(&bus->turbo);
+}
+
 void x68k_bus_set_super_protect(x68k_bus_t *bus, int enable) {
     bus->super_protect_enabled = enable;
     x68k_bus_page_map_refresh(bus);

@@ -1,6 +1,6 @@
-/* ixturbodrv の設定ファイル解析と一致判定。ホストの単体テストからも使う（依存なし）。 */
-#ifndef IXTURBO_CONF_H
-#define IXTURBO_CONF_H
+/* turbodrv の設定ファイル解析と一致判定。ホストの単体テストからも使う（依存なし）。 */
+#ifndef TURBO_CONF_H
+#define TURBO_CONF_H
 
 #define IX_MAX_ENTRIES 32
 /* 長さの上限は、標準の Human68k 3.02 が PSP に入れる最大と同じ */

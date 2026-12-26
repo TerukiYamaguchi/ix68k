@@ -243,6 +243,8 @@ static int config_load_file(const char *path, x68k_config_t *cfg, x68k_config_er
                 set_error(error, X68K_CONFIG_ERROR_JOYSTICK_PAD, key, val);
         } else if (strcmp(key, "text_auto_probe") == 0)
             cfg->text_auto_probe = parse_bool(val);
+        else if (strcmp(key, "turbo_boot") == 0)
+            cfg->turbo_boot = parse_bool(val);
         else if (strcmp(key, "window_scale") == 0 && !parse_window_scale(val, cfg))
             set_error(error, X68K_CONFIG_ERROR_WINDOW_SCALE, key, val);
         else if (strcmp(key, "cpu_clock") == 0) {
@@ -322,6 +324,11 @@ static const char s_default_config[] =
     "# bus_timing = on\n"
     "# ローカルメモリ（MB）: off | 16 | 32 | 64 | 128\n"
     "# local_memory = off\n"
+    "\n"
+    "# 起動時は最速: true | "
+    "false（既定）。最初の行入力（プロンプト）まで、実時間を待たずに実行する。\n"
+    "# 起動オプション -turbo-boot でも指定できる（起動オプションが優先）。\n"
+    "# turbo_boot = false\n"
     "\n"
     "# ---- フロッピーディスク（fd0〜fd3）----\n"
     "# fd0 = disk/HUMAN302.XDF\n"
@@ -695,6 +702,8 @@ static int parse_cli(int argc, char *argv[], x68k_config_t *cfg, x68k_cli_option
             parse_bool(argv[++i]);
         else if (strcmp(argv[i], "-text-auto-probe") == 0 && i + 1 < argc)
             cfg->text_auto_probe = parse_bool(argv[++i]);
+        else if (strcmp(argv[i], "-turbo-boot") == 0 && i + 1 < argc) cfg->turbo_boot =
+            parse_bool(argv[++i]);
         else if (strcmp(argv[i], "-regring") == 0 && i + 1 < argc) cfg->regring =
             parse_bool(argv[++i]);
         else if (strcmp(argv[i], "-pctrace1024") == 0 && i + 1 < argc) cfg->pctrace1024 =
@@ -732,6 +741,7 @@ const char *x68k_config_usage(void) {
            "を、\n                      "
            "カレントディレクトリ、実行ファイルの隣、ユーザー領域の順に探す）\n"
            "  -no-config          設定ファイルを読まない\n"
+           "  -turbo-boot <true|false> 起動時は最速（既定: false）\n"
            "  -rom <IPLROM>       IPLROM のパス（必須。設定ファイルの rom = でも指定可）\n"
            "  -cgrom <CGROM>      CGROM のパス\n"
            "  -series <機種>      機種シリーズ（既定: x68000）。バス wait の表を選ぶ\n"

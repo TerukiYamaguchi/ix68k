@@ -33,6 +33,7 @@ typedef struct {
     char hostdrv_dir[512], keyboard_layout[16], boot_priority[16];
     int pcring, regring, pctrace1024;
     int text_auto_probe; /* 1=MCP が HIOCS.X/IOCS.X の出力採取点を自動で有効化する（既定1） */
+    int turbo_boot; /* 1=起動とリセットのたびに、最初の行入力（DOS _GETS）まで最速（既定0） */
     char resample_mode[16];
     int joystick_select_start; /* 1=ゲームパッドのSELECT/STARTを上下/左右同時押しとして出す（既定1）
                                 */

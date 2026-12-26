@@ -1,6 +1,6 @@
-/* ixturbodrv の常駐部の形。head.S の定数と一致させる。 */
-#ifndef IXTURBO_DRV_H
-#define IXTURBO_DRV_H
+/* turbodrv の常駐部の形。head.S の定数と一致させる。 */
+#ifndef TURBO_DRV_H
+#define TURBO_DRV_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -8,8 +8,8 @@
 #include "conf.h"
 
 /* 改名に備え、名前はここと head.S のデバイス名で定義する */
-#define DRV_NAME   "ixturbodrv"
-#define DRV_CONFIG "ixturbodrv.cnf"
+#define DRV_NAME   "turbodrv"
+#define DRV_CONFIG "turbodrv.cnf"
 
 #define TURBO_BASE        0x00EA2000u
 #define TURBO_REG_ID      (TURBO_BASE + 0x0u)

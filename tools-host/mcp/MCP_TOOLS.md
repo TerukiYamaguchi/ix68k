@@ -801,7 +801,7 @@ v2以前（改行区切りテキスト、base64、tagなし）のクライアン
 | `HELLO` | `OK PROTO=<n> BUILD=<date> <time>` |
 | `RESET [FD0] [RAM=<OFF\|ZERO\|RANDOM>] [SEED=<n>]` | 埋めなかったときは `OK`。埋めたときは `OK RAM_INIT=zero RANGE=000000-BFFFFF`、`OK RAM_INIT=random SEED=0x<16桁> RANGE=000000-BFFFFF ALGO=splitmix64/1`。`FD0` でOPT.1相当の強制FD0起動。`RAM=` はそのリセットだけメインRAMの初期化を指定し、省略時は起動時設定（`ram_init`）に従う。`SEED=` は10進数か `0x` 付き16進数で、`RAM=RANDOM` と組でだけ指定できる。トークンは順不同。重複・未知のトークン・不正な値は `ERR BADARG` |
 | `INTERRUPT` | `OK` |
-| `SPEED <MAX\|NORMAL>` | `OK`。`MAX` の間はフレームの実時間を待たず、音声を再生側へ送らず、描画は 10 フレームに 1 回（`SCREENSHOT` は古い画面になり得る。`NORMAL` で戻すときは応答の前に画面を作り直すので、その直後の `SCREENSHOT` は最新。テキストとメモリの読み出しは影響を受けない）。デバッガの停止中は待つ。起動時は `NORMAL` で、`RESET` では変わらない。ゲストのサイクル数は同じだが、RTC などホストの時刻を使う値はサイクル数に対して遅く進む。引数が余ると `ERR BADARG`。ゲストの指定（`$EA2000`、`ixturbo.x`）とは独立で、`NORMAL` はこのコマンドの指定だけを解除する |
+| `SPEED <MAX\|NORMAL>` | `OK`。`MAX` の間はフレームの実時間を待たず、音声を再生側へ送らず、描画は 10 フレームに 1 回（`SCREENSHOT` は古い画面になり得る。`NORMAL` で戻すときは応答の前に画面を作り直すので、その直後の `SCREENSHOT` は最新。テキストとメモリの読み出しは影響を受けない）。デバッガの停止中は待つ。起動時は `NORMAL` で、`RESET` では変わらない。ゲストのサイクル数は同じだが、RTC などホストの時刻を使う値はサイクル数に対して遅く進む。引数が余ると `ERR BADARG`。ゲストの指定（`$EA2000`、`turbo.x`）とは独立で、`NORMAL` はこのコマンドの指定だけを解除する。起動時の最速（設定 `turbo_boot`）は最初の DOS `_GETS`（通常はプロンプト）か、ゲストの有効なモード書き込みまで続き、`SPEED NORMAL` では解除されない |
 | `POWER <OFF\|ON>` | `OK`（前面電源スイッチ操作） |
 | `WHITEBAND <ON\|OFF\|CONT>` | `OK`（`CONT` は白帯停止からの再開） |
 | `DIAG <kind> <ON\|OFF>` | `OK` / `ERR BADARG`。kind = `IOCS` `BADJUMP` `BADMOVEA` `BADADDR` `BADORI` `PCRING` `REGRING` `FAULTRING` `PCTRACE1024` `FLINE` |

@@ -1483,6 +1483,17 @@ target_include_directories(turbo_reg_test PRIVATE src include)
 target_link_libraries(turbo_reg_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME turbo_reg_test COMMAND turbo_reg_test)
 
+# 起動時の最速が共通のリセット処理で立ち直ること（Issue #20）。
+add_executable(turbo_reset_test tests/turbo_reset_test.c
+    src/app/runtime.c src/app/ram_init.c
+    src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/snapshot.c src/peripheral/sha256.c src/peripheral/media_fp.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
+    src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
+    src/peripheral/crtc.c src/peripheral/rtc.c src/peripheral/sprite.c src/peripheral/hostdrv_remote.c src/peripheral/sjis.c
+    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC})
+target_include_directories(turbo_reset_test PRIVATE src include)
+target_link_libraries(turbo_reset_test PRIVATE mc68000 ${ICONV_LIBRARY})
+add_test(NAME turbo_reset_test COMMAND turbo_reset_test)
+
 # ユーザ/スーパーバイザ メモリ保護（Issue #21）。
 add_executable(super_protect_test tests/super_protect_test.c
     src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/snapshot.c src/peripheral/sha256.c src/peripheral/media_fp.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
@@ -2215,17 +2226,17 @@ foreach(X68K_TARGET IN LISTS X68K_LOCAL_TARGETS)
     endif()
 endforeach()
 
-# ゲスト側 ixturbodrv の設定解析と一致判定（依存のない C をホストで試験する）
-add_executable(ixturbodrv_conf_test
-    tests/ixturbodrv_conf_test.c
-    tools-x68k/ixturbo/src/conf.c
-    tools-x68k/ixturbo/src/match.c)
-target_include_directories(ixturbodrv_conf_test PRIVATE tools-x68k/ixturbo/src)
-add_test(NAME ixturbodrv_conf_test COMMAND ixturbodrv_conf_test)
+# ゲスト側 turbodrv の設定解析と一致判定（依存のない C をホストで試験する）
+add_executable(turbodrv_conf_test
+    tests/turbodrv_conf_test.c
+    tools-x68k/turbo/src/conf.c
+    tools-x68k/turbo/src/match.c)
+target_include_directories(turbodrv_conf_test PRIVATE tools-x68k/turbo/src)
+add_test(NAME turbodrv_conf_test COMMAND turbodrv_conf_test)
 
 # 常駐検出の境界条件。ゲストの構造体が __attribute__((packed)) を使うので MSVC では作らない
 if(NOT MSVC)
-    add_executable(ixturbodrv_find_test tests/ixturbodrv_find_test.c)
-    target_include_directories(ixturbodrv_find_test PRIVATE tests/x68kstub tools-x68k/ixturbo/src)
-    add_test(NAME ixturbodrv_find_test COMMAND ixturbodrv_find_test)
+    add_executable(turbodrv_find_test tests/turbodrv_find_test.c)
+    target_include_directories(turbodrv_find_test PRIVATE tests/x68kstub tools-x68k/turbo/src)
+    add_test(NAME turbodrv_find_test COMMAND turbodrv_find_test)
 endif()

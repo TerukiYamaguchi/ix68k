@@ -1,4 +1,4 @@
-/* tools-x68k/ixturbo の設定ファイル解析と一致判定（Issue #20 第3段階） */
+/* tools-x68k/turbo の設定ファイル解析と一致判定（Issue #20 第3段階） */
 #include <stdio.h>
 #include <string.h>
 
@@ -179,7 +179,7 @@ static void test_path_match(void) {
 }
 
 static void test_dir_length(void) {
-    CHECK(ix_dir_length("A:\\BIN\\ixturbodrv.x") == 7);
+    CHECK(ix_dir_length("A:\\BIN\\turbodrv.x") == 7);
     CHECK(ix_dir_length("A:x.x") == 2);
     CHECK(ix_dir_length("x.x") == 0);
     /* 「表」は $95 $5C。2 バイト目を区切りと見なさない */
@@ -197,6 +197,6 @@ int main(void) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
     }
-    puts("ixturbodrv_conf_test: OK");
+    puts("turbodrv_conf_test: OK");
     return 0;
 }

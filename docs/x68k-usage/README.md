@@ -24,8 +24,8 @@ X68000を初めて使う場合は、まず [guide/](guide/README.md) を読み�
 
 ## ix68k 付属の Human68k 用ツール
 
-「ixturbo をインストールして」と指示されたら、[tools-x68k/ixturbo/README.TXT](../../tools-x68k/ixturbo/README.TXT)
-（Shift_JIS）の「AI エージェントがインストールする場合」に従います。`ixturbo.x`・`ixturbodrv.x` は、
+「turbo をインストールして」と指示されたら、[tools-x68k/turbo/README.TXT](../../tools-x68k/turbo/README.TXT)
+（Shift_JIS）の「AI エージェントがインストールする場合」に従います。`turbo.x`・`turbodrv.x` は、
 ix68k の実行速度を Human68k 側から切り替えるツールです。
 
 ## ソフトウェアバンドルインストール

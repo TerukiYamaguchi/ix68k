@@ -1,6 +1,6 @@
 /* 英字の大文字化。Shift_JIS の 2 バイト目は変換しないので、直前が 1 バイト目かを持ち回る。 */
-#ifndef IXTURBO_FOLD_H
-#define IXTURBO_FOLD_H
+#ifndef TURBO_FOLD_H
+#define TURBO_FOLD_H
 
 static inline unsigned char ix_fold(unsigned char c, int *in_kanji) {
     if (*in_kanji) {

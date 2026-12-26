@@ -27,9 +27,11 @@
 #define TURBO_MODE_OFF  2u
 
 typedef struct {
-    uint8_t mode;    /* ゲストの指定。リセットで AUTO */
-    uint8_t request; /* 常駐などの要求。AUTO のときだけ効く。リセットで 0 */
-    uint8_t host;    /* ホスト（MCP の SPEED）の指定。リセットでは変えない */
+    uint8_t mode;        /* ゲストの指定。リセットで AUTO */
+    uint8_t request;     /* 常駐などの要求。AUTO のときだけ効く。リセットで 0 */
+    uint8_t host;        /* ホスト（MCP の SPEED）の指定。リセットでは変えない */
+    uint8_t boot;        /* 起動時の最速。最初の行入力かモードの有効な書き込みで 0 */
+    uint8_t boot_config; /* 設定 turbo_boot。起動とリセット操作で boot へ写す */
 } turbo_t;
 
 static inline void turbo_reset_guest(turbo_t *t) {
@@ -37,8 +39,19 @@ static inline void turbo_reset_guest(turbo_t *t) {
     t->request = 0;
 }
 
+/* 起動とリセット操作で呼ぶ。CPU の RESET 命令では呼ばない。 */
+static inline void turbo_arm_boot(turbo_t *t) {
+    t->boot = t->boot_config;
+}
+
+/* 起動の完了（最初の行入力）で呼ぶ。 */
+static inline void turbo_end_boot(turbo_t *t) {
+    t->boot = 0;
+}
+
 static inline bool turbo_active(const turbo_t *t) {
-    return t->host || t->mode == TURBO_MODE_ON || (t->mode == TURBO_MODE_AUTO && t->request);
+    return t->host || t->boot || t->mode == TURBO_MODE_ON ||
+           (t->mode == TURBO_MODE_AUTO && t->request);
 }
 
 static inline uint8_t turbo_reg_read8(const turbo_t *t, uint32_t off) {
@@ -59,9 +72,10 @@ static inline uint8_t turbo_reg_read8(const turbo_t *t, uint32_t off) {
 
 /* 範囲外の値と、読み出し専用の番地への書き込みは無視する。 */
 static inline void turbo_reg_write8(turbo_t *t, uint32_t off, uint8_t val) {
-    if (off == TURBO_REG_MODE && val <= TURBO_MODE_OFF)
+    if (off == TURBO_REG_MODE && val <= TURBO_MODE_OFF) {
         t->mode = val;
-    else if (off == TURBO_REG_REQUEST && val <= 1u)
+        t->boot = 0;
+    } else if (off == TURBO_REG_REQUEST && val <= 1u)
         t->request = val;
 }
 
