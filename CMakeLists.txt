@@ -2214,3 +2214,11 @@ foreach(X68K_TARGET IN LISTS X68K_LOCAL_TARGETS)
         endif()
     endif()
 endforeach()
+
+# ゲスト側 ixturbodrv の設定解析と一致判定（依存のない C をホストで試験する）
+add_executable(ixturbodrv_conf_test
+    tests/ixturbodrv_conf_test.c
+    tools-x68k/ixturbo/conf.c
+    tools-x68k/ixturbo/match.c)
+target_include_directories(ixturbodrv_conf_test PRIVATE tools-x68k/ixturbo)
+add_test(NAME ixturbodrv_conf_test COMMAND ixturbodrv_conf_test)

@@ -9,6 +9,9 @@
 #include <strings.h>
 #include <x68k/dos.h>
 
+#include "find.h"
+#include "resident_len.h"
+
 /* 改名に備え、ツール名はここだけで定義する */
 #define TOOL_NAME "ixturbo"
 
@@ -59,11 +62,25 @@ static int detect(void) {
     return version >= TURBO_MIN_VERSION;
 }
 
+/* ixturbodrv が常駐しているか */
+static enum ix_find_result find_driver(void) {
+    const struct ix_layout layout = {IX_STRATEGY_OFFSET, IX_INTERRUPT_OFFSET, IX_RESIDENT_LENGTH};
+    struct ix_device *dev, *head, *tail;
+    int count;
+    int ssp = _dos_super(0);
+    enum ix_find_result result = ix_find(&layout, &dev, &head, &tail, &count);
+    if (ssp >= 0)
+        _dos_super(ssp);
+    return result;
+}
+
 static void print_status(void) {
     static const char *const mode_name[] = {"自動", "常に最速", "常に実時間"};
     uint8_t mode = reg_read8(TURBO_REG_MODE);
     printf("モード: %s\n", mode <= TURBO_MODE_OFF ? mode_name[mode] : "不明");
     printf("現在の速度: %s\n", reg_read8(TURBO_REG_STATE) ? "最速" : "実時間");
+    static const char *const resident_name[] = {"あり", "なし", "判定できません"};
+    printf("常駐: %s\n", resident_name[find_driver()]);
 }
 
 static void print_usage(void) {
@@ -171,8 +188,17 @@ static int set_option(const char *option) {
     } else if (strcasecmp(option, "off") == 0) {
         reg_write8(TURBO_REG_MODE, TURBO_MODE_OFF);
     } else if (strcasecmp(option, "auto") == 0) {
-        printf(TOOL_NAME ": 常駐していないので /auto は使えません\n");
-        return EXIT_ERROR;
+        switch (find_driver()) {
+        case IX_FOUND:
+            reg_write8(TURBO_REG_MODE, TURBO_MODE_AUTO);
+            break;
+        case IX_ABSENT:
+            printf(TOOL_NAME ": 常駐していないので /auto は使えません\n");
+            return EXIT_ERROR;
+        default:
+            printf(TOOL_NAME ": 常駐の有無を判定できないので /auto は使えません\n");
+            return EXIT_ERROR;
+        }
     } else {
         print_usage();
         return EXIT_ERROR;
@@ -196,7 +222,12 @@ int main(void) {
         print_status();
         return 0;
     }
-    if (*arg == '/' || *arg == '-')
+    if (*arg == '/' || *arg == '-') {
+        /* 1 行に複数のコマンドを並べると末尾に空白が付く */
+        size_t end = strlen(tail);
+        while (end > 0 && (tail[end - 1] == ' ' || tail[end - 1] == '\t'))
+            tail[--end] = '\0';
         return set_option(arg + 1);
+    }
     return run_turbo(arg);
 }

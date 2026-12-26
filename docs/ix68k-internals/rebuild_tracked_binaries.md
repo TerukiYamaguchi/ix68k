@@ -14,6 +14,7 @@ m68k-xelf を持たない環境（Windows 機など）でもリリース ZIP を
 | `tools-x68k/aiq/aiq.x` | `tools-x68k/aiq/` で `make` |
 | `tools-x68k/fntadr/fntadr.x` | `tools-x68k/fntadr/` で `make` |
 | `tools-x68k/ixturbo/ixturbo.x` | `tools-x68k/ixturbo/` で `make` |
+| `tools-x68k/ixturbo/ixturbodrv.x` | 同上（常駐部を先頭に置くため、`Makefile` のリンク順を変えない） |
 | `packaging/release/BLANK.XDF` | `hu68disk mkfs new.xdf`（下記） |
 
 ## ツールチェーン
