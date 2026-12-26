@@ -1483,6 +1483,16 @@ target_include_directories(turbo_reg_test PRIVATE src include)
 target_link_libraries(turbo_reg_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME turbo_reg_test COMMAND turbo_reg_test)
 
+# ユーザ/スーパーバイザ メモリ保護（Issue #21）。
+add_executable(super_protect_test tests/super_protect_test.c
+    src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/snapshot.c src/peripheral/sha256.c src/peripheral/media_fp.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
+    src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
+    src/peripheral/crtc.c src/peripheral/rtc.c src/peripheral/sprite.c src/peripheral/hostdrv_remote.c src/peripheral/sjis.c
+    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC})
+target_include_directories(super_protect_test PRIVATE src include)
+target_link_libraries(super_protect_test PRIVATE mc68000 ${ICONV_LIBRARY})
+add_test(NAME super_protect_test COMMAND super_protect_test)
+
 # FPU-CIR adapter（実モデルでの応答・転送・save/restore）。
 add_executable(fpu_cir_test
     tests/fpu_cir_test.c

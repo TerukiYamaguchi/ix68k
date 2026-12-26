@@ -1053,6 +1053,21 @@ static inline int addr_super_protected(x68k_bus_t *b, uint32_t addr) {
     return addr < b->super_area_limit || addr >= GVRAM_BASE;
 }
 
+/* ユーザモード保護違反か。未マップの判定は含まない。違反するアクセスはデバイスに触れない。
+ * ローカルメモリはユーザもアクセスできる。 */
+static inline bool super_protect_denied(x68k_bus_t *b, uint32_t raw_addr) {
+    if (!b->super_protect_enabled)
+        return false;
+    const uint32_t addr = cpu_bus_addr(b, raw_addr);
+    return !local_memory_contains(b, addr) && !mc68k_is_supervisor(b->cpu) &&
+           addr_super_protected(b, addr);
+}
+
+/* ワード/ロングの先頭か末尾が保護違反か。該当するアクセスは高速パスを使わない。 */
+static inline bool super_protect_denied_span(x68k_bus_t *b, uint32_t raw_addr, unsigned size) {
+    return super_protect_denied(b, raw_addr) || super_protect_denied(b, raw_addr + size - 1u);
+}
+
 /*
  * 未マップ・ユーザモード保護領域アクセスを検出したら false（バスエラー）を返す
  * 共通ヘルパー。cpu_read8/cpu_write8 だけでなく、read_word/read_long/
@@ -1068,10 +1083,7 @@ static inline bool super_protect_check_limit(x68k_bus_t *b, uint32_t addr, uint3
      * メインメモリ内なら隙間判定を省く（最頻の経路）。 */
     if (addr >= RAM_BASE + limit && addr_in_bus_error_gap(b, addr))
         return false;
-    if (b->super_protect_enabled && !mc68k_is_supervisor(b->cpu) &&
-        addr_super_protected(b, addr))
-        return false;
-    return true;
+    return !super_protect_denied(b, addr);
 }
 
 /* ram_limit() を呼び出し側で 1 回だけ求めて使い回す版が super_protect_check_limit()。 */
@@ -1089,7 +1101,7 @@ static inline bool rtc_even_byte_fault(uint32_t addr) {
 }
 
 /* cpu_read8/cpu_write8 は CPU バスコールバック専用: read8/write8 に加えて
- * super_protect_check() を呼ぶ。x68k_bus_readN/writeN（デバッグ/IOCS _B_PEEK 等の
+ * バスエラーを判定する。保護違反なら read8/write8 を呼ばない。x68k_bus_readN/writeN（デバッグ/IOCS _B_PEEK 等の
  * 裏口アクセス）は read8/write8 を直接呼び、これを経由しないようにする
  * （CPU 実行と無関係のアクセスを誤ってバスエラー扱いしないため）。 */
 
@@ -1098,6 +1110,10 @@ static inline bool cpu_read8(x68k_bus_t *b, uint32_t addr, uint8_t *out) {
     if (local_memory_contains(b, addr)) {
         *out = b->local_memory[addr - LOCAL_MEMORY_BASE];
         return true;
+    }
+    if (super_protect_denied(b, addr)) {
+        *out = 0xFFu;
+        return false;
     }
     bool ok = super_protect_check(b, addr) && !rtc_even_byte_fault(addr);
     *out = read8(b, addr);
@@ -1110,13 +1126,12 @@ static inline bool cpu_write8(x68k_bus_t *b, uint32_t addr, uint8_t val) {
         b->local_memory[addr - LOCAL_MEMORY_BASE] = val;
         return true;
     }
+    if (super_protect_denied(b, addr))
+        return false;
     bool ok = super_protect_check(b, addr) && !rtc_even_byte_fault(addr);
     /* 未デコードのスプライト領域は sp_ram 実配列なので、バスエラー時は書き込まない
      * （他の隙間領域は write8 側で元々書き込みを無視する）。 */
     if (sprite_area_undecoded(b, addr))
-        return false;
-    /* 速度レジスタは、バスエラーになる書き込みを反映しない */
-    if (!ok && addr >= TURBO_BASE && addr < TURBO_END)
         return false;
     write8(b, addr, val);
     return ok;
@@ -1405,7 +1420,8 @@ static bool bus_read_word(void *ctx, uint32_t addr, uint16_t *out) {
     bus_sync_dmac(b);
     uint32_t raw_addr = addr;
     const uint32_t rlimit = ram_limit(b);
-    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 2u, &addr);
+    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 2u, &addr) &&
+                     !super_protect_denied_span(b, raw_addr, 2u);
     /* 高速パスは read8()/cpu_read8() を経由せず配列に直接アクセスするため、
      * ここで先に呼んでおく必要がある。 */
     bool ok = fast_path && super_protect_check_limit(b, addr, rlimit);
@@ -1448,7 +1464,8 @@ static bool bus_read_long(void *ctx, uint32_t addr, uint32_t *out) {
     bus_sync_dmac(b);
     uint32_t raw_addr = addr;
     const uint32_t rlimit = ram_limit(b);
-    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 4u, &addr);
+    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 4u, &addr) &&
+                     !super_protect_denied_span(b, raw_addr, 4u);
     bool ok =
         fast_path && super_protect_check_limit(
                          b, addr, rlimit); /* 高速パスが read8()/cpu_read8() を経由しないため */
@@ -1486,6 +1503,11 @@ static bool bus_read_long(void *ctx, uint32_t addr, uint32_t *out) {
     uint8_t b0, b1, b2, b3;
     bool ok0 = cpu_read8(b, raw_addr, &b0);
     bool ok1 = cpu_read8(b, raw_addr + 1u, &b1);
+    /* 上位ワードが保護違反なら、下位ワードのサイクルは出さない */
+    if (super_protect_denied(b, raw_addr)) {
+        *out = ((uint32_t)b0 << 24) | ((uint32_t)b1 << 16) | 0xFFFFu;
+        return false;
+    }
     bool ok2 = cpu_read8(b, raw_addr + 2u, &b2);
     bool ok3 = cpu_read8(b, raw_addr + 3u, &b3);
     *out = ((uint32_t)b0 << 24) | ((uint32_t)b1 << 16) | ((uint32_t)b2 << 8) | (uint32_t)b3;
@@ -1503,7 +1525,8 @@ static bool bus_write_word_impl(void *ctx, uint32_t addr, uint16_t val) {
     bus_sync_dmac(b);
     uint32_t raw_addr = addr;
     const uint32_t rlimit = ram_limit(b);
-    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 2u, &addr);
+    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 2u, &addr) &&
+                     !super_protect_denied_span(b, raw_addr, 2u);
     /* 以下の全分岐（RAM/GVRAM高速パス、CRTC/DEVのwrite8直呼び）が
      * cpu_write8() を経由しないため、ここで先に呼んでおく。 */
     bool ok = fast_path && super_protect_check_limit(b, addr, rlimit);
@@ -1545,7 +1568,7 @@ static bool bus_write_word_impl(void *ctx, uint32_t addr, uint16_t val) {
             write8(b, addr, (uint8_t)(val >> 8));
             write8(b, addr + 1, (uint8_t)val);
         }
-        if (ok && addr >= TURBO_BASE && addr + 1u < TURBO_END) {
+        if (addr >= TURBO_BASE && addr + 1u < TURBO_END) {
             write8(b, addr, (uint8_t)(val >> 8));
             write8(b, addr + 1, (uint8_t)val);
         }
@@ -1563,7 +1586,8 @@ static bool bus_write_long_impl(void *ctx, uint32_t addr, uint32_t val) {
     bus_sync_dmac(b);
     uint32_t raw_addr = addr;
     const uint32_t rlimit = ram_limit(b);
-    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 4u, &addr);
+    bool fast_path = cpu_fast_bus_addr(b, raw_addr, 4u, &addr) &&
+                     !super_protect_denied_span(b, raw_addr, 4u);
     bool ok = fast_path && super_protect_check_limit(
                                b, addr, rlimit); /* 高速パスが cpu_write8() を経由しないため */
     if (fast_path && addr + 3u < rlimit) {
@@ -1599,11 +1623,11 @@ static bool bus_write_long_impl(void *ctx, uint32_t addr, uint32_t val) {
     /* 68000/010 のロングは 1 回のコールバックで来る。上位ワードのサイクルが未デコードの
      * スプライト領域でバスエラーになったら、下位ワードのサイクルは出さない
      * （$EB07FE へのロングで $EB0800 の BG レジスタを書かない）。他の隙間領域の挙動は
-     * 変えないため、今回の未デコード判定に限る。68020 以降はコアがワードに分割する。 */
-    const bool hi_undecoded = sprite_area_undecoded(b, addr);
+     * 変えないため、未デコード判定と保護違反に限る。68020 以降はコアがワードに分割する。 */
+    const bool abort_low = sprite_area_undecoded(b, addr) || super_protect_denied(b, raw_addr);
     const bool ok0 = cpu_write8(b, raw_addr, (uint8_t)(val >> 24));
     const bool ok1 = cpu_write8(b, raw_addr + 1u, (uint8_t)(val >> 16));
-    if (hi_undecoded)
+    if (abort_low)
         return false;
     const bool ok2 = cpu_write8(b, raw_addr + 2u, (uint8_t)(val >> 8));
     const bool ok3 = cpu_write8(b, raw_addr + 3u, (uint8_t)val);
