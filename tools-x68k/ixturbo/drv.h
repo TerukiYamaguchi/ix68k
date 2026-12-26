@@ -64,6 +64,7 @@ extern struct ix_device ix_header;
 extern char ix_strategy[], ix_interrupt[], ix_resident_end[];
 extern char ix_exec_hook[], ix_exit_hook[], ix_exit2_hook[], ix_keeppr_hook[];
 
+#ifdef __m68k__ /* ホストの試験では使わない */
 /* 現在の割り込みマスクを返して、割り込みを禁止する（スーパーバイザ専用） */
 static inline uint16_t ix_irq_off(void) {
     uint16_t sr;
@@ -79,6 +80,7 @@ static inline volatile uint32_t *ix_vector(int index) {
     static const uint8_t number[IX_VEC_COUNT] = {0x4B, 0x00, 0x4C, 0x31};
     return (volatile uint32_t *)(DOS_VECTOR_TABLE + number[index] * 4u);
 }
+#endif
 
 /* 連なりで dev の直前にあるヘッダ。なければ 0 */
 struct ix_device *ix_find_prev(struct ix_device *head, const struct ix_device *dev);

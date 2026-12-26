@@ -20,6 +20,11 @@ struct ix_layout {
 #define IX_STRATEGY_OFFSET  (22u + sizeof(struct ix_work))
 #define IX_INTERRUPT_OFFSET (IX_STRATEGY_OFFSET + 8u) /* strategy は 6 バイトの move.l と rts */
 
+/* count 個の連なりに 1 個足しても、検出でたどれる数に収まるか */
+static inline int ix_chain_has_room(int count) {
+    return count < IX_CHAIN_MAX;
+}
+
 /* スーパーバイザで呼ぶ。*dev は IX_FOUND のとき、*tail（末尾）と *count（ヘッダの数）は
  * IX_UNKNOWN 以外で有効 */
 enum ix_find_result ix_find(const struct ix_layout *layout, struct ix_device **dev,

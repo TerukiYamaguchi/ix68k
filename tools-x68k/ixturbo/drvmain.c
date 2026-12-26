@@ -129,7 +129,7 @@ static int can_install(struct ix_device **head, struct ix_device **tail) {
     switch (ix_find(&l, &dev, head, tail, &count)) {
     case IX_ABSENT:
         /* 1 個足しても、検出でたどれる数に収まること */
-        if (count < IX_CHAIN_MAX)
+        if (ix_chain_has_room(count))
             return 1;
         message("デバイスが多すぎるので常駐できません");
         return 0;

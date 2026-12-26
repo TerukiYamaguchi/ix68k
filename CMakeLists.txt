@@ -2222,3 +2222,10 @@ add_executable(ixturbodrv_conf_test
     tools-x68k/ixturbo/match.c)
 target_include_directories(ixturbodrv_conf_test PRIVATE tools-x68k/ixturbo)
 add_test(NAME ixturbodrv_conf_test COMMAND ixturbodrv_conf_test)
+
+# 常駐検出の境界条件。ゲストの構造体が __attribute__((packed)) を使うので MSVC では作らない
+if(NOT MSVC)
+    add_executable(ixturbodrv_find_test tests/ixturbodrv_find_test.c)
+    target_include_directories(ixturbodrv_find_test PRIVATE tests/x68kstub tools-x68k/ixturbo)
+    add_test(NAME ixturbodrv_find_test COMMAND ixturbodrv_find_test)
+endif()
