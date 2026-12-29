@@ -181,6 +181,17 @@ function Stage-SramSwitch {
 }
 
 # tools-x68k\<dir>\ へゲスト用バイナリと README.TXT を置く
+# aiq-bridge: AIQ.X のホスト側ブリッジ。Python（標準ライブラリのみ）なのでスクリプトのまま入れる
+function Stage-AiqBridge {
+    $src = Join-Path $Root "tools-host\aiq-bridge"
+    $dest = Join-Path $PkgDir "$ToolsHostDir\aiq-bridge"
+    New-Item -ItemType Directory -Force $dest | Out-Null
+    foreach ($f in "aiq_bridge.py", "docs_search.py", "serial_port.py", "README.md") {
+        Copy-Item (Join-Path $src $f) $dest
+    }
+    Copy-Item (Join-Path $src "prompts") $dest -Recurse
+}
+
 function Stage-X68kTool($Dir, $Src, $FileName) {
     if (-not (Test-Path $Src)) { Die "ゲスト用バイナリが無い: $Src" }
     $dest = Join-Path $PkgDir "$ToolsX68kDir\$Dir"
@@ -237,6 +248,7 @@ function Assemble-Package {
     Copy-Item $BlankXdf (Join-Path $PkgDir "disk\BLANK.XDF")
     Stage-CgromGen
     Stage-Mcp
+    Stage-AiqBridge
     Copy-Item (Join-Path $Root "LICENSES") $PkgDir -Recurse
     Copy-Item (Join-Path $Root "profiles\ix68k.cfg.example"), (Join-Path $Root "profiles\keyboard.cfg.example") $PkgDir
     Copy-Item (Join-Path $Root "packaging\release\dist_readme.md") (Join-Path $PkgDir "README.md")
@@ -309,6 +321,8 @@ function Verify-Zip {
     $required = @("ix68k.exe", "SDL3.dll", "gamecontrollerdb.txt", "tools-host\ix68k-hostfile\ix68k-hostfile", "tools-host\ix68k-hostfile\README.md",
         "tools-host\hu68disk\hu68disk.exe", "tools-host\hu68disk\README.md",
         "tools-host\sram_switch\sram_switch.exe", "tools-host\sram_switch\README.md",
+        "tools-host\aiq-bridge\aiq_bridge.py", "tools-host\aiq-bridge\docs_search.py", "tools-host\aiq-bridge\serial_port.py",
+        "tools-host\aiq-bridge\prompts\system.md", "tools-host\aiq-bridge\README.md",
         "tools-x68k\hostdrv\HOSTDRV.SYS", "tools-x68k\hostfile\HOSTFILE.X", "tools-x68k\joyget_test\JOYGET_TEST.X",
         "tools-x68k\ged\GED.X", "tools-x68k\aiq\AIQ.X", "tools-x68k\fntadr\FNTADR.X", "tools-x68k\turbo\turbo.x", "tools-x68k\turbo\turbodrv.x", "tools-x68k\turbo\turbodrv.cnf", "tools-x68k\turbo\README.TXT",
         "tools-x68k\hostdrv\README.TXT", "tools-x68k\hostfile\README.TXT", "tools-x68k\joyget_test\README.TXT",

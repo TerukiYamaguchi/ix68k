@@ -1,0 +1,26 @@
+AIQ 変更履歴
+
+  AIQ.X とホスト側ブリッジ（aiq-bridge）の変更を記録します。
+
+
+Ver.0.91（未リリース）
+
+  ・従量課金の API を直接呼ぶバックエンド（--backend claude と
+    --backend codex）を削除しました。意図しない高額な課金を防ぐためです。
+  ・--backend の既定を claude-code（Claude Pro / Max）にしました。
+  ・Codex CLI を使う --backend codex-cli を追加しました。ChatGPT のログ
+    インが必要です。
+  ・同梱ツールの説明（tools-x68k/*/README.TXT）も参照するようになりま
+    した。
+  ・X68000 実機と RS-232C でつないで使えるようにしました。通信速度は
+    --baud で指定します。実機での動作は未確認です。
+  ・Windows 版の配布 ZIP にもブリッジを入れます（実機との接続用）。
+  ・AIQ.X のソースと Makefile を src/ へ移しました。
+
+
+Ver.0.9（2026-11-25）
+
+  ・最初の公開版です。
+
+
+（ＥＯＦ）

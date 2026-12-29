@@ -13,6 +13,7 @@
 | `docs/x68k-usage/README.md` | **エージェント向け参照ルール**と、X68000 ソフトの逆引きインデックス |
 | `docs/x68k-usage/mcp/README.md` | MCP による操作（接続設定、運用ガイド、日常の操作フロー、環境構築レシピ） |
 | `tools-host/mcp/MCP_TOOLS.md` | MCP ツールの引数・応答形式（正本） |
+| `tools-host/aiq-bridge/README.md` | AIQ（自然言語でのコマンド実行）の起動手順。「AIQ を動かして」と頼まれたら読む（Windows版は実機との接続用） |
 
 ## 守ること
 

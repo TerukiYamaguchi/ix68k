@@ -11,7 +11,7 @@ m68k-xelf を持たない環境（Windows 機など）でもリリース ZIP を
 | `tools-x68k/hostfile/hostfile.x` | `tools-x68k/hostfile/` で `make` |
 | `tools-x68k/joyget_test/joyget_test.x` | `tools-x68k/joyget_test/` で `make` |
 | `tools-x68k/ged/GED.X` | `tools-x68k/ged/` で `make` |
-| `tools-x68k/aiq/aiq.x` | `tools-x68k/aiq/` で `make` |
+| `tools-x68k/aiq/aiq.x` | `tools-x68k/aiq/src/` で `make` |
 | `tools-x68k/fntadr/fntadr.x` | `tools-x68k/fntadr/` で `make` |
 | `tools-x68k/turbo/turbo.x` | `tools-x68k/turbo/` で `make` |
 | `tools-x68k/turbo/turbodrv.x` | 同上（常駐部を先頭に置くため、`Makefile` のリンク順を変えない） |

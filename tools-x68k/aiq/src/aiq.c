@@ -17,7 +17,7 @@
  * 1つでも失敗したら、そこで停止する。
  */
 
-#define AIQ_VERSION    "0.9"
+#define AIQ_VERSION    "0.91"
 #define MAX_LINE_BYTES 255
 #define LINE_BUF_BYTES (MAX_LINE_BYTES + 1)
 #define MAX_COMMANDS   32

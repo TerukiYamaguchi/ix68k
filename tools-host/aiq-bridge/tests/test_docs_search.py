@@ -75,6 +75,51 @@ class DocsIndexTest(unittest.TestCase):
         self.assertEqual(self.index.search("qzxvw", 6000), [])
 
 
+TOOL_README = """\t\t\tturbo.x Ver.1.0
+
+  実行速度を切り替えるツールです。コンパイルなど時間のかかる処理に使います。
+
+● 起動方法
+
+\tturbo コマンド\tそのコマンドの間だけ最速にする
+
+● 注意
+
+  最速の間は音声が出ず、画面の描画は間引かれます。
+"""
+
+
+class ToolReadmeTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        self.docs_root = root / "docs" / "x68k-usage"
+        (self.docs_root / "official").mkdir(parents=True)
+        (self.docs_root / "official" / "DEL.X.md").write_text(COMMAND_DOC, encoding="utf-8")
+        (root / "tools-x68k" / "turbo").mkdir(parents=True)
+        (root / "tools-x68k" / "turbo" / "README.TXT").write_bytes(
+            TOOL_README.replace("\n", "\r\n").encode("cp932") + b"\x1a")
+
+    def test_reads_cp932_readme_split_by_heading(self):
+        index = docs.DocsIndex(self.docs_root)
+        chunks = [c for c in index.chunks if c.source == "tools-x68k/turbo/README.TXT"]
+        self.assertEqual([c.title for c in chunks], ["turbo", "起動方法", "注意"])
+        self.assertIn("そのコマンドの間だけ最速にする", chunks[1].text)
+        self.assertNotIn("\x1a", chunks[-1].text)
+
+    def test_directory_name_in_query_boosts_readme(self):
+        hits = docs.DocsIndex(self.docs_root).search("turbo makeして", 6000)
+        self.assertEqual(hits[0].source, "tools-x68k/turbo/README.TXT")
+
+    def test_without_tools_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "official").mkdir()
+            (Path(tmp) / "official" / "DEL.X.md").write_text(COMMAND_DOC, encoding="utf-8")
+            index = docs.DocsIndex(Path(tmp))
+            self.assertEqual({c.source for c in index.chunks}, {"official/DEL.X.md"})
+
+
 class FrontmatterTest(unittest.TestCase):
     def test_parse(self):
         meta, body = docs.parse_frontmatter("---\nexe: A.X\n検証状態: ✅\n---\n本文")

@@ -14,7 +14,7 @@
 #   5. Enter を押すとブリッジとエミュレータを停止する
 #
 # 環境変数:
-#   AIQ_BACKEND  lmstudio(既定) / claude(要 ANTHROPIC_API_KEY) / codex(要 OPENAI_API_KEY)
+#   AIQ_BACKEND  lmstudio(既定) / claude-code(要 claude のログイン) / codex-cli(要 codex の ChatGPT ログイン)
 #   AIQ_MODEL    モデル名(省略時はバックエンドごとの既定値)
 
 set -euo pipefail
@@ -24,6 +24,7 @@ cd "$SCRIPT_DIR/../.."
 
 BACKEND="${AIQ_BACKEND:-lmstudio}"
 PTY_WAIT_SEC=180
+BRIDGE_WAIT_SEC=90
 
 WORKDIR=$(mktemp -d)
 XDF="$WORKDIR/aiq.XDF"
@@ -44,8 +45,8 @@ cp disk/BLANK.XDF "$XDF"
 tools-x68k/asmtest/build.sh tools-x68k/asmtest/aiq_ask_test.s "$XDF"
 mkdir -p "$HOSTDRV_DIR"
 tools-host/hu68disk/hu68disk extract "$XDF" "/$TEST_PROGRAM" "$HOSTDRV_DIR/$TEST_PROGRAM"
-make -C tools-x68k/aiq
-cp tools-x68k/aiq/AIQ.X "$HOSTDRV_DIR/AIQ.X"
+make -C tools-x68k/aiq/src
+cp tools-x68k/aiq/aiq.x "$HOSTDRV_DIR/AIQ.X"
 
 X68K_RS232_PTY=1 tools-host/dev/run_x68000.sh -hostdrv "$HOSTDRV_DIR" > "$EMU_LOG" 2>&1 &
 EMU_PID=$!
@@ -64,8 +65,13 @@ BRIDGE_ARGS=(--tty "$PTY_PATH" --backend "$BACKEND")
 [ -n "${AIQ_MODEL:-}" ] && BRIDGE_ARGS+=(--model "$AIQ_MODEL")
 python3 tools-host/aiq-bridge/aiq_bridge.py "${BRIDGE_ARGS[@]}" > "$BRIDGE_LOG" 2>&1 &
 BRIDGE_PID=$!
-sleep 1
-kill -0 "$BRIDGE_PID" 2>/dev/null || { cat "$BRIDGE_LOG" >&2 && exit 1; }
+# 認証確認などで起動に時間がかかるので、tty を開いたログが出るまで待つ
+for _ in $(seq "$BRIDGE_WAIT_SEC"); do
+    grep -q "^aiq-bridge: $PTY_PATH backend=" "$BRIDGE_LOG" && break
+    kill -0 "$BRIDGE_PID" 2>/dev/null || { cat "$BRIDGE_LOG" >&2; exit 1; }
+    sleep 1
+done
+grep -q "^aiq-bridge: $PTY_PATH backend=" "$BRIDGE_LOG" || { echo "ブリッジが起動しません: $BRIDGE_LOG" >&2; exit 1; }
 
 echo "ブリッジ起動 (backend=$BACKEND)。ログ: $BRIDGE_LOG"
 echo "ゲストが A> プロンプトになったら、HOSTDRV のドライブで次のどちらかを実行する。"

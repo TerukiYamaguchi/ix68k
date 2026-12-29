@@ -33,12 +33,12 @@ Release workflow・CMakeの `install()` 規則・配布用READMEはこのファ�
 | `ix68k.exe`（Windows）/ `ix68k`（Linux）/ `ix68k.app`（macOS） | ix68k本体。macOSはSDL3動的ライブラリ・`gamecontrollerdb.txt`を内包した`.app`バンドル | エミュレータを起動するため |
 | `tools-host/ix68k-hostfile/` | `ix68k-hostfile`（Python 3のスクリプト。標準ライブラリのみで、同梱の `tools-host/mcp/ix68k_wire.py` を読む）と `README.md`。ホストとHuman68k間で単一ファイルを転送するCLI | HOSTFILE機能を使うため。MCPサーバ（`uv`）と同様にPython 3を前提とする |
 | `tools-host/hu68disk/`、`tools-host/sram_switch/` | ビルド済みバイナリと `README.md`。ソースは入れない。`hu68disk` はmacOS / Linux / Windowsに入る（macOS / Linuxは `stage.sh` がMakefileで、Windowsは `stage.ps1` がCMakeの `hu68disk` ターゲットでビルド）。`sram_switch` も全OS（Windowsは同じく `stage.ps1` がCMakeの `sram_switch` ターゲットでビルド） | ディスクイメージの操作と `sram.dat` のメモリスイッチ設定を、ビルドなしで使うため。`hu68disk` は `mkfs --type scsi` のために、無償公開されたHuman68k 3.02由来のブートコード（`scsi_ipl_data.h`）を含む。`sram_switch` の `<strings.h>` はWindowsでは `_stricmp` / `_strnicmp` へ置き換え、コンソールをUTF-8出力にする（Issue #115）。`hu68disk` のOS差は `compat.h` / `compat.c` に集約し、Windowsは文字コード変換にWin32 APIを使う（Issue #31） |
-| `tools-host/aiq-bridge/` | `aiq_bridge.py`・`docs_search.py`・`prompts/`・`README.md`（macOS / Linuxのみ。標準ライブラリだけのPythonスクリプトのまま入れる。テストと `test_aiq.sh` は入れない） | `tools-x68k/aiq/` の `AIQ.X` と対でAIQを使うため。ttyを使うためWindows版には入れない |
+| `tools-host/aiq-bridge/` | `aiq_bridge.py`・`docs_search.py`・`serial_port.py`・`prompts/`・`README.md`（全OS。標準ライブラリだけのPythonスクリプトのまま入れる。テストと `test_aiq.sh` は入れない） | `tools-x68k/aiq/` の `AIQ.X` と対でAIQを使うため。Windows版の ix68k にはRS-232Cの接続機能がないので、Windowsでは実機との接続に使う |
 | `tools-x68k/hostdrv/` | `HOSTDRV.SYS`（Human68k側のHOSTDRVリモートデバイスドライバ）と `README.TXT` | `\SYS\HOSTDRV.SYS` へ配置してホスト共有ディレクトリをゲストドライブとして使うため |
 | `tools-x68k/hostfile/` | `HOSTFILE.X`（`tools-x68k/hostfile/hostfile.x` をコピーし、ZIP内では大文字名にする）と `README.TXT` | `ix68k-hostfile` と対でホスト・ゲスト間の単一ファイル転送を使うため |
 | `tools-x68k/joyget_test/` | `JOYGET_TEST.X`（`tools-x68k/joyget_test/joyget_test.x`。ソースは `tools-x68k/joyget_test/joyget_test.s`）と `README.TXT` | パッドがX68000のジョイスティック#1/#2のどちらに割り当たったかを確かめ、`joy1` / `joy2` を決めるため |
 | `tools-x68k/ged/` | `GED.X`（`tools-x68k/ged/GED.X`）と `README.TXT` | MCPからHuman68k上のテキストファイルを編集するため |
-| `tools-x68k/aiq/` | `AIQ.X`（`tools-x68k/aiq/aiq.x`、ZIP内では大文字名）と `README.TXT` | 自然言語の指示からHuman68kのコマンド列を作る。ホスト側の `aiq-bridge`（Python）は同梱しない |
+| `tools-x68k/aiq/` | `AIQ.X`（`tools-x68k/aiq/aiq.x`、ZIP内では大文字名）と `README.TXT` | 自然言語の指示からHuman68kのコマンド列を作る。ホスト側は `tools-host/aiq-bridge/` |
 | `tools-x68k/fntadr/` | `FNTADR.X`（`tools-x68k/fntadr/fntadr.x`、ZIP内では大文字名）と `README.TXT` | HIOCS等でANKフォントが差し替わったとき、実アドレスをエミュレータへ報告して文字認識を合わせるため |
 | `tools-x68k/turbo/` | `turbo.x`・`turbodrv.x`（`tools-x68k/turbo/` から同じ名前でコピー）、設定の見本 `turbodrv.cnf`、`README.TXT` | Human68k側から実行速度を切り替えるため |
 | `tools-host/cgrom_gen/` | C製の `cgrom_gen`（Windowsは `cgrom_gen.exe`。macOS / LinuxはMakefile、WindowsはCMakeでビルドする）と `README.md` | ビットマップフォント（BDF）から互換CGROMを生成するための補助ツール。Pythonは要らない。インストーラは配布しない |

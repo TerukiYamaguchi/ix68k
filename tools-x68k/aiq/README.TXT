@@ -1,4 +1,4 @@
-			   AIQ.X Ver.0.9
+			   AIQ.X Ver.0.91
 
 			   自然言語によるコマンド実行支援ツール
 
@@ -16,8 +16,24 @@
 の通ったディレクトリ（\BIN など）へコピーして下さい。
 
   ホスト側には aiq-bridge（Python 3 標準ライブラリのみ、tools-host/
-aiq-bridge/）と、Claude API・Codex API・LM Studio のいずれかの LLM が必
-要です。配布ZIPの aiq-bridge は macOS / Linux 版のみです。
+aiq-bridge/）と、次のいずれかの LLM が必要です。ホストが Windows の場合は
+実機との接続だけに使えます（Windows での動作は未確認です）。
+
+	claude-code	Claude Pro / Max（API キー不要）
+	codex-cli	ChatGPT のログイン（API キー不要）
+	lmstudio	LM Studio（ローカル）
+
+  claude-code は、ホストに Claude Code を入れて自分のアカウントでログイン
+しておき、aiq_bridge.py に --backend claude-code を付けます。利用量はその
+アカウントの利用枠から消費されます。詳しくは tools-host/aiq-bridge/
+README.md を参照して下さい。codex-cli は Codex CLI を使い、
+--backend codex-cli を付けます。
+
+  利用枠を超えた場合などは、従量課金される可能性があります。詳しくは
+同 README.md を参照して下さい。
+
+  X68000 実機と RS-232C で接続する手順は、tools-host/aiq-bridge/README.md
+の「X68000 実機で動かす」を参照して下さい（実機での動作は未確認です）。
 
   ix68k は X68K_RS232_PTY=1 を付けて起動し、起動ログに出る RS-232C PTY
 slave のパスを、aiq_bridge.py の --tty に渡して下さい。
@@ -59,9 +75,9 @@ slave のパスを、aiq_bridge.py の --tty に渡して下さい。
 
 ● 注意
 
-  ホスト側ブリッジの動作確認は LM Studio との組み合わせのみです。Claude
-API と Codex API は未確認です。LLM が提案するコマンドは正しいとは限りま
-せん。内容を確認してから実行して下さい。
+  ホスト側ブリッジの動作確認は claude-code・codex-cli・LM Studio との組み
+合わせで行っています。LLM が提案するコマンドは正しいとは限りません。内容
+を確認してから実行して下さい。
 
 
 ● 配布規定

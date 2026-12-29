@@ -14,16 +14,19 @@ import argparse
 import json
 import os
 import re
-import select
+import shutil
+import signal
+import subprocess
 import sys
+import tempfile
 import time
-import tty
 import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Callable
 
 import docs_search
+import serial_port
 
 GUEST_ENCODING = "cp932"
 LINE_TERMINATOR = b"\r\n"
@@ -31,23 +34,65 @@ MAX_LINE_BYTES = 255
 MSG_WRAP_BYTES = 76
 MAX_MESSAGE_LINES = 20
 MESSAGE_TRUNCATED_LINE = "(以下省略)"
-READ_CHUNK_BYTES = 256
-SELECT_TIMEOUT_SEC = 1.0
-VERSION = "0.9"
-ANTHROPIC_VERSION = "2023-06-01"
-ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
-OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
-DEFAULT_CLAUDE_MODEL = "claude-sonnet-5-5"
-DEFAULT_CODEX_MODEL = "gpt-5.3-codex"
+READ_TIMEOUT_SEC = 1.0
+VERSION = "0.91"
 DEFAULT_LMSTUDIO_MODEL = "qwen/qwen3-coder-30b"
 DEFAULT_LMSTUDIO_URL = "http://localhost:1234/v1"
+DEFAULT_CLAUDE_CODE_MODEL = "sonnet"
+CLAUDE_CODE_COMMAND = "claude"
+# 認証方式、課金先、接続先を変える変数が混ざらないよう、CLI にはここに挙げた変数だけを渡す
+CLI_PASSED_ENV = (
+    "HOME", "PATH", "USER", "LOGNAME", "SHELL", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE",
+    "SYSTEMROOT", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "PATHEXT", "COMSPEC",
+    "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+    "NODE_EXTRA_CA_CERTS", "SYSTEMDRIVE", "PROGRAMDATA", "PROGRAMFILES", "PROGRAMFILES(X86)",
+    "HOMEDRIVE", "HOMEPATH",
+)
+CLAUDE_CODE_PASSED_ENV = CLI_PASSED_ENV + (
+    "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_GIT_BASH_PATH",
+)
+CODEX_CLI_PASSED_ENV = CLI_PASSED_ENV + ("CODEX_HOME",)
+# Windows の .cmd / .bat は cmd.exe が引数を解釈し直すので使わない
+BATCH_FILE_SUFFIXES = (".cmd", ".bat")
+CLAUDE_SUBSCRIPTION_AUTH_METHODS = ("claude.ai", "oauth_token")
+CLAUDE_SUBSCRIPTION_PROVIDER = "firstParty"
+# Team と Enterprise は従量課金になる契約があり、区別できないので許可しない
+CLAUDE_FLAT_RATE_PLANS = ("pro", "max")
+# 利用者の設定を読まない指定。認証確認と送信で同じにして、使う認証がずれないようにする
+CLAUDE_CODE_ISOLATION_ARGS = ("--safe-mode", "--setting-sources", "", "--strict-mcp-config")
+CLI_LOG_CHARS = 500
 DEFAULT_TIMEOUT_SEC = 60.0
 MAX_OUTPUT_TOKENS = 1024
-# Claude は思考トークンも max_tokens に数えるため、LM Studio より大きく取る
-CLAUDE_MAX_OUTPUT_TOKENS = 4096
-CODEX_MAX_OUTPUT_TOKENS = 4096
 CLAUDE_EFFORT = "low"
 CODEX_EFFORT = "low"
+DEFAULT_CODEX_CLI_MODEL = "gpt-6.1-terra"
+CODEX_CLI_COMMAND = "codex"
+# `codex login status` がこの行を出すときだけ使う。API キーでのログインは従量課金になる
+CODEX_CLI_CHATGPT_STATUS = "Logged in using ChatGPT"
+# ツールをまとめて無効にする指定がないので、機能ごとに無効にする。
+# code_mode_host が無効だと、コードを実行するツールは失敗する
+CODEX_CLI_DISABLED_FEATURES = (
+    "shell_tool", "unified_exec", "code_mode_host", "view_image", "apps", "plugins", "remote_plugin",
+    "browser_use", "browser_use_external", "in_app_browser", "computer_use", "image_generation",
+    "hooks", "multi_agent", "multi_agent_v2", "goals", "tool_suggest", "sleep_tool",
+    "workspace_dependencies", "skill_mcp_dependency_install",
+)
+CODEX_CLI_SYSTEM_FILE = "system.md"
+CODEX_CLI_SCHEMA_FILE = "schema.json"
+CODEX_CLI_SETTINGS = (
+    'web_search="disabled"',
+    'approval_policy="never"',
+    "project_doc_max_bytes=0",
+    "include_environment_context=false",
+    "include_permissions_instructions=false",
+    "include_apps_instructions=false",
+    "include_collaboration_mode_instructions=false",
+    "skills.include_instructions=false",
+    f'model_reasoning_effort="{CODEX_EFFORT}"',
+    f'model_instructions_file="{CODEX_CLI_SYSTEM_FILE}"',
+)
+# これ以外の項目が出力にあれば、ツールが実行されたとみなす
+CODEX_CLI_PASSIVE_ITEMS = ("agent_message", "reasoning", "error")
 STOP_REASON_REFUSAL = "refusal"
 STOP_REASON_MAX_TOKENS = "max_tokens"
 FINISH_REASON_LENGTH = "length"
@@ -59,11 +104,6 @@ DEFAULT_LINE_INTERVAL_SEC = 0.1
 # ゲストの RS-232C ドライバは受信バッファの残量に応じて XOFF / XON を送ってくる。
 # 通信文には現れない(Shift_JIS の1・2バイト目にも使われない)ので、受信から取り除く
 FLOW_CONTROL_BYTES = b"\x11\x13"
-RESPONSE_STATUS_INCOMPLETE = "incomplete"
-RESPONSE_INCOMPLETE_MAX_OUTPUT_TOKENS = "max_output_tokens"
-RESPONSE_CONTENT_REFUSAL = "refusal"
-RESPONSE_CONTENT_OUTPUT_TEXT = "output_text"
-AIQ_REPLY_SCHEMA_NAME = "aiq_reply"
 AIQ_REPLY_SCHEMA = {
     "type": "object",
     "properties": {
@@ -208,92 +248,6 @@ def post_json(url: str, headers: dict, payload: dict, timeout: float) -> dict:
         raise BridgeError("bad api response") from exc
 
 
-def extract_claude_text(reply: dict) -> str:
-    """Messages API の応答から回答テキストを取り出す。拒否・打ち切りは BridgeError にする。"""
-    try:
-        stop_reason = reply.get("stop_reason")
-        if stop_reason == STOP_REASON_REFUSAL:
-            raise BridgeError("refused")
-        if stop_reason == STOP_REASON_MAX_TOKENS:
-            raise BridgeError("truncated")
-        return "".join(b["text"] for b in reply["content"] if b.get("type") == "text")
-    except (KeyError, TypeError, AttributeError) as exc:
-        raise BridgeError("bad api response") from exc
-
-
-def make_claude_llm(model: str, system_prompt: str, timeout: float) -> Llm:
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise SystemExit("ANTHROPIC_API_KEY が未設定です")
-
-    def ask(instruction: str) -> str:
-        reply = post_json(
-            ANTHROPIC_URL,
-            {"x-api-key": api_key, "anthropic-version": ANTHROPIC_VERSION},
-            {
-                "model": model,
-                "max_tokens": CLAUDE_MAX_OUTPUT_TOKENS,
-                "output_config": {"effort": CLAUDE_EFFORT},
-                "system": system_prompt,
-                "messages": [{"role": "user", "content": instruction}],
-            },
-            timeout,
-        )
-        return extract_claude_text(reply)
-
-    return ask
-
-
-def extract_codex_text(reply: dict) -> str:
-    """Responses API の応答から出力テキストを取り出す。拒否・打ち切りは BridgeError にする。"""
-    try:
-        if reply.get("status") == RESPONSE_STATUS_INCOMPLETE:
-            details = reply.get("incomplete_details") or {}
-            if details.get("reason") == RESPONSE_INCOMPLETE_MAX_OUTPUT_TOKENS:
-                raise BridgeError("truncated")
-        text_blocks = []
-        for item in reply["output"]:
-            for content in item["content"]:
-                if content.get("type") == RESPONSE_CONTENT_REFUSAL:
-                    raise BridgeError("refused")
-                if content.get("type") == RESPONSE_CONTENT_OUTPUT_TEXT:
-                    text_blocks.append(content["text"])
-        return "".join(text_blocks)
-    except (KeyError, TypeError, AttributeError) as exc:
-        raise BridgeError("bad api response") from exc
-
-
-def make_codex_llm(model: str, system_prompt: str, timeout: float) -> Llm:
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        raise SystemExit("OPENAI_API_KEY が未設定です")
-
-    def ask(instruction: str) -> str:
-        reply = post_json(
-            OPENAI_RESPONSES_URL,
-            {"Authorization": f"Bearer {api_key}"},
-            {
-                "model": model,
-                "instructions": system_prompt,
-                "input": instruction,
-                "max_output_tokens": CODEX_MAX_OUTPUT_TOKENS,
-                "reasoning": {"effort": CODEX_EFFORT},
-                "text": {
-                    "format": {
-                        "type": "json_schema",
-                        "name": AIQ_REPLY_SCHEMA_NAME,
-                        "schema": AIQ_REPLY_SCHEMA,
-                        "strict": True,
-                    }
-                },
-            },
-            timeout,
-        )
-        return extract_codex_text(reply)
-
-    return ask
-
-
 def extract_lmstudio_text(reply: dict) -> str:
     """OpenAI 互換の応答から回答テキストを取り出す。打ち切りは BridgeError にする。"""
     try:
@@ -327,47 +281,234 @@ def make_lmstudio_llm(model: str, base_url: str, system_prompt: str, timeout: fl
     return ask
 
 
-def open_tty(path: str) -> int:
-    fd = os.open(path, os.O_RDWR | os.O_NOCTTY)
-    tty.setraw(fd)
-    return fd
+def run_cli(command: list[str], stdin_text: str, env: dict[str, str], timeout: float,
+            work_files: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+    """LLM の CLI を 1 回実行する。利用者の作業ディレクトリの設定を拾わないよう、空の場所で起動する。"""
+    try:
+        with tempfile.TemporaryDirectory() as work_dir:
+            for name, content in (work_files or {}).items():
+                Path(work_dir, name).write_text(content, encoding="utf-8")
+            return subprocess.run(
+                command, input=stdin_text, capture_output=True, encoding="utf-8",
+                errors="replace", cwd=work_dir, env=env, timeout=timeout,
+            )
+    except subprocess.TimeoutExpired as exc:
+        raise BridgeError("timeout") from exc
+    except OSError as exc:
+        print(f"aiq-bridge: CLI を起動できません: {exc}", file=sys.stderr, flush=True)
+        raise BridgeError("cli failed") from exc
 
 
-def write_paced(fd: int, reply: bytes, line_interval: float) -> None:
+def extract_claude_code_text(result: subprocess.CompletedProcess) -> str:
+    """`claude -p --output-format json` の結果から、スキーマに沿った回答を JSON 文字列で返す。"""
+    try:
+        reply = json.loads(result.stdout)
+        failed = result.returncode != 0 or reply.get("is_error")
+        stop_reason = reply.get("stop_reason")
+        api_status = reply.get("api_error_status")
+        answer = reply.get("structured_output")
+    except (ValueError, AttributeError) as exc:  # ValueError は桁数の多すぎる整数なども含む
+        log_cli_failure(result)
+        raise BridgeError("cli failed") from exc
+    if stop_reason == STOP_REASON_REFUSAL:
+        raise BridgeError("refused")
+    if stop_reason == STOP_REASON_MAX_TOKENS:
+        raise BridgeError("truncated")
+    if failed:
+        log_cli_failure(result)
+        raise BridgeError(f"api http {api_status}" if api_status else "cli failed")
+    if not isinstance(answer, dict):
+        raise BridgeError("bad llm output")
+    return json.dumps(answer, ensure_ascii=False)
+
+
+def log_cli_failure(result: subprocess.CompletedProcess) -> None:
+    """失敗の理由(未ログイン、利用枠切れなど)はゲストに送りきれないので、ホスト側に出す。"""
+    detail = (result.stderr.strip() or result.stdout.strip())[:CLI_LOG_CHARS]
+    print(f"aiq-bridge: CLI 失敗 (exit {result.returncode}): {detail}", file=sys.stderr, flush=True)
+
+
+def claude_subscription_problem(executable: str, env: dict[str, str],
+                                timeout: float = DEFAULT_TIMEOUT_SEC) -> str | None:
+    """サブスクリプション以外の認証(API 課金など)なら、その理由を返す。認証ファイルは読まない。"""
+    try:
+        result = run_cli([executable, *CLAUDE_CODE_ISOLATION_ARGS, "auth", "status"], "", env,
+                         timeout)
+        status = json.loads(result.stdout)
+        subscribed = (
+            result.returncode == 0
+            and status.get("loggedIn") is True
+            and status.get("authMethod") in CLAUDE_SUBSCRIPTION_AUTH_METHODS
+            and status.get("apiProvider") == CLAUDE_SUBSCRIPTION_PROVIDER
+            and not status.get("apiKeySource")
+            and status.get("subscriptionType") in CLAUDE_FLAT_RATE_PLANS
+        )
+    except (BridgeError, ValueError, AttributeError):
+        return "claude の認証状態を確認できません(`claude auth status`)"
+    if not subscribed:
+        # 出力にはメールアドレスなどが含まれるので、表示しない
+        return "claude が Pro / Max のサブスクリプションでログインしていません。`claude auth status` を確認してください"
+    return None
+
+
+def check_claude_subscription(executable: str, env: dict[str, str]) -> None:
+    """起動時の確認。満たさなければ起動しない。"""
+    problem = claude_subscription_problem(executable, env)
+    if problem:
+        raise SystemExit(problem)
+
+
+def make_claude_code_llm(model: str, system_prompt: str, timeout: float) -> Llm:
+    """Claude Code CLI を使う。認証は CLI 自身のログインに任せ、ブリッジは資格情報を扱わない。"""
+    executable = shutil.which(CLAUDE_CODE_COMMAND)
+    if not executable:
+        raise SystemExit(f"{CLAUDE_CODE_COMMAND} コマンドが見つかりません")
+    if executable.lower().endswith(BATCH_FILE_SUFFIXES):
+        raise SystemExit(f"{executable} は使えません。ネイティブ版の Claude Code(claude.exe)を入れてください")
+    env = {name: os.environ[name] for name in CLAUDE_CODE_PASSED_ENV if name in os.environ}
+    check_claude_subscription(executable, env)
+    command = [
+        executable, "-p",
+        # 利用者のカスタマイズ(CLAUDE.md、フック、MCP、設定ファイル)とツールをすべて無効にする
+        *CLAUDE_CODE_ISOLATION_ARGS, "--tools", "",
+        "--no-session-persistence",
+        "--model", model,
+        "--effort", CLAUDE_EFFORT,
+        "--system-prompt", system_prompt,
+        "--json-schema", json.dumps(AIQ_REPLY_SCHEMA),
+        "--output-format", "json",
+    ]
+
+    def ask(instruction: str) -> str:
+        # 起動後にログインが切り替わっても課金されないよう、毎回確認してから送る
+        deadline = time.monotonic() + timeout  # 認証確認と回答を合わせた期限
+        problem = claude_subscription_problem(executable, env, timeout)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise BridgeError("timeout")
+        if problem:
+            print(f"aiq-bridge: {problem}", file=sys.stderr, flush=True)
+            raise BridgeError("not subscribed")
+        return extract_claude_code_text(run_cli(command, instruction, env, remaining))
+
+    return ask
+
+
+def extract_codex_cli_text(result: subprocess.CompletedProcess) -> str:
+    """`codex exec --json` の出力(1 行 1 JSON)から、最後の回答を返す。"""
+    answer, completed, failure = None, False, ""
+    for line in result.stdout.splitlines():
+        try:
+            event = json.loads(line)
+            event_type = event.get("type")
+            item = event.get("item")
+            item_type = item.get("type") if item is not None else None
+        except (json.JSONDecodeError, AttributeError):
+            continue
+        if item_type is not None and item_type not in CODEX_CLI_PASSIVE_ITEMS:
+            failure = f"ツールが実行されたため、結果を捨てます: {item_type}"
+        elif item_type == "agent_message":
+            answer = item.get("text")
+        elif event_type == "turn.completed":
+            completed = True
+        elif event_type == "turn.failed":
+            failure = failure or line
+    if failure or result.returncode != 0 or not completed:
+        if failure:
+            print(f"aiq-bridge: {failure[:CLI_LOG_CHARS]}", file=sys.stderr, flush=True)
+        else:
+            log_cli_failure(result)
+        raise BridgeError("cli failed")
+    if not isinstance(answer, str):
+        raise BridgeError("bad llm output")
+    return answer
+
+
+def codex_login_problem(executable: str, env: dict[str, str],
+                        timeout: float = DEFAULT_TIMEOUT_SEC) -> str | None:
+    """ChatGPT 以外のログイン(API キーなど)なら、その理由を返す。認証ファイルは読まない。"""
+    try:
+        result = run_cli([executable, "login", "status"], "", env, timeout)
+    except BridgeError:
+        return "codex のログイン状態を確認できません(`codex login status`)"
+    lines = (result.stdout + "\n" + result.stderr).splitlines()
+    if result.returncode != 0 or CODEX_CLI_CHATGPT_STATUS not in (line.strip() for line in lines):
+        # 出力には API キーの一部が含まれることがあるので、表示しない
+        return "codex が ChatGPT でログインしていません。`codex login status` を確認してください"
+    return None
+
+
+def make_codex_cli_llm(model: str, system_prompt: str, timeout: float) -> Llm:
+    """Codex CLI を使う。認証は CLI 自身のログインに任せ、ブリッジは資格情報を扱わない。"""
+    executable = shutil.which(CODEX_CLI_COMMAND)
+    if not executable:
+        raise SystemExit(f"{CODEX_CLI_COMMAND} コマンドが見つかりません")
+    if executable.lower().endswith(BATCH_FILE_SUFFIXES):
+        raise SystemExit(f"{executable} は使えません。ネイティブ版の Codex CLI(codex.exe)を入れてください")
+    env = {name: os.environ[name] for name in CODEX_CLI_PASSED_ENV if name in os.environ}
+    problem = codex_login_problem(executable, env)
+    if problem:
+        raise SystemExit(problem)
+    command = [
+        executable, "exec",
+        "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
+        "-s", "read-only", "--color", "never", "--json", "--no-subagents",
+        "-m", model,
+        "--output-schema", CODEX_CLI_SCHEMA_FILE,
+    ]
+    for feature in CODEX_CLI_DISABLED_FEATURES:
+        command += ["--disable", feature]
+    for setting in CODEX_CLI_SETTINGS:
+        command += ["-c", setting]
+    command.append("-")  # 指示は標準入力から読む
+    work_files = {
+        CODEX_CLI_SYSTEM_FILE: system_prompt,
+        CODEX_CLI_SCHEMA_FILE: json.dumps(AIQ_REPLY_SCHEMA),
+    }
+
+    def ask(instruction: str) -> str:
+        deadline = time.monotonic() + timeout  # ログインの確認と回答を合わせた期限
+        problem = codex_login_problem(executable, env, timeout)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise BridgeError("timeout")
+        if problem:
+            print(f"aiq-bridge: {problem}", file=sys.stderr, flush=True)
+            raise BridgeError("not subscribed")
+        return extract_codex_cli_text(run_cli(command, instruction, env, remaining, work_files))
+
+    return ask
+
+
+def write_paced(port, reply: bytes, line_interval: float) -> None:
     """応答を 1 行ずつ、間隔を空けて書く。"""
     lines = reply.split(LINE_TERMINATOR)[:-1]
     for index, line in enumerate(lines):
         if index:
             time.sleep(line_interval)
-        os.write(fd, line + LINE_TERMINATOR)
+        port.write(line + LINE_TERMINATOR)
 
 
-def serve(fd: int, llm: Llm, line_interval: float = DEFAULT_LINE_INTERVAL_SEC) -> None:
-    """tty を読み続け、1 行ごとに応答する。EOF(PTY の相手切断)で戻る。"""
+def serve(port, llm: Llm, line_interval: float = DEFAULT_LINE_INTERVAL_SEC) -> None:
+    """ポートを読み続け、1 行ごとに応答する。相手の切断(PTY の EOF など)で戻る。"""
     buffer = b""
     while True:
-        readable, _, _ = select.select([fd], [], [], SELECT_TIMEOUT_SEC)
-        if not readable:
-            continue
-        try:
-            chunk = os.read(fd, READ_CHUNK_BYTES)
-        except OSError:
-            return
-        if not chunk:
+        chunk = port.read(READ_TIMEOUT_SEC)
+        if chunk is None:
             return
         buffer += chunk.translate(None, FLOW_CONTROL_BYTES)
         # CR / LF のどちらでも区切る。CRLF は空行が挟まるだけなので無視する
         *lines, buffer = re.split(rb"[\r\n]", buffer)
         if len(buffer) > MAX_LINE_BYTES * 4:
             buffer = b""
-            os.write(fd, format_error("line too long"))
+            port.write(format_error("line too long"))
         for line in lines:
             if line:
                 reply = handle_line(line, llm)
                 # 切り分け用: 受信した生の 1 行と応答のバイト数を残す
                 print(f"aiq-bridge: RX {line!r}", file=sys.stderr, flush=True)
                 print(f"aiq-bridge: TX {len(reply)} bytes {reply[:60]!r}", file=sys.stderr, flush=True)
-                write_paced(fd, reply, line_interval)
+                write_paced(port, reply, line_interval)
 
 
 def with_reference_docs(llm: Llm, index: docs_search.DocsIndex, budget_chars: int) -> Llm:
@@ -383,16 +524,22 @@ def with_reference_docs(llm: Llm, index: docs_search.DocsIndex, budget_chars: in
     return ask
 
 
+DEFAULT_MODELS = {
+    "claude-code": DEFAULT_CLAUDE_CODE_MODEL,
+    "codex-cli": DEFAULT_CODEX_CLI_MODEL,
+    "lmstudio": DEFAULT_LMSTUDIO_MODEL,
+}
+
+
 def build_llm(args: argparse.Namespace) -> Llm:
     system_prompt = SYSTEM_PROMPT_PATH.read_text(encoding="utf-8")
-    if args.backend == "claude":
-        llm = make_claude_llm(args.model or DEFAULT_CLAUDE_MODEL, system_prompt, args.timeout)
-    elif args.backend == "codex":
-        llm = make_codex_llm(args.model or DEFAULT_CODEX_MODEL, system_prompt, args.timeout)
+    model = args.model or DEFAULT_MODELS[args.backend]
+    if args.backend == "claude-code":
+        llm = make_claude_code_llm(model, system_prompt, args.timeout)
+    elif args.backend == "codex-cli":
+        llm = make_codex_cli_llm(model, system_prompt, args.timeout)
     else:
-        llm = make_lmstudio_llm(
-            args.model or DEFAULT_LMSTUDIO_MODEL, args.lmstudio_url, system_prompt, args.timeout
-        )
+        llm = make_lmstudio_llm(model, args.lmstudio_url, system_prompt, args.timeout)
     if args.no_docs:
         return llm
     docs_dir = Path(args.docs)
@@ -404,11 +551,24 @@ def build_llm(args: argparse.Namespace) -> Llm:
     return with_reference_docs(llm, index, args.docs_budget)
 
 
+def exit_on_signal(signum: int, _frame: object) -> None:
+    # 例外で抜けることで、subprocess.run が実行中の CLI を停止する
+    raise SystemExit(128 + signum)
+
+
+def install_signal_handlers() -> None:
+    for name in ("SIGTERM", "SIGHUP"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), exit_on_signal)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="AIQ ホスト側ブリッジ")
     parser.add_argument("--version", action="version", version=f"aiq-bridge {VERSION}")
-    parser.add_argument("--tty", required=True, help="PTY スレーブまたはシリアルデバイスのパス")
-    parser.add_argument("--backend", choices=["claude", "codex", "lmstudio"], default="claude")
+    parser.add_argument("--tty", required=True, help="PTY、シリアルデバイス、または COM ポート名")
+    parser.add_argument("--baud", type=int, choices=serial_port.BAUD_RATES,
+                        help="通信速度。省略時は macOS / Linux では変更せず、Windows では 9600")
+    parser.add_argument("--backend", choices=list(DEFAULT_MODELS), default="claude-code")
     parser.add_argument("--model", help="モデル名(省略時はバックエンドごとの既定値)")
     parser.add_argument("--lmstudio-url", default=DEFAULT_LMSTUDIO_URL)
     parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT_SEC)
@@ -420,10 +580,18 @@ def main() -> int:
                         help="1 回の質問に付ける資料の最大文字数")
     args = parser.parse_args()
 
+    # Windows のコンソールで表せない文字があっても、ログの出力で止まらないようにする
+    sys.stderr.reconfigure(errors="backslashreplace")
+    install_signal_handlers()
     llm = build_llm(args)
-    fd = open_tty(args.tty)
+    port = serial_port.open_port(args.tty, args.baud)
     print(f"aiq-bridge: {args.tty} backend={args.backend}", file=sys.stderr)
-    serve(fd, llm, args.line_interval)
+    try:
+        serve(port, llm, args.line_interval)
+    except OSError as exc:
+        raise SystemExit(f"aiq-bridge: {exc}") from exc
+    finally:
+        port.close()
     return 0
 
 

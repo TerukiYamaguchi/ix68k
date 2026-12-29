@@ -201,6 +201,6 @@ list_directory ツールで /path/to/ix68k/docs/x68k-usage/official の内容を
   同梱の `README.md` の手順で [準備するもの](#2-準備するもの) を用意して起動します。アーカイブには
   本体のほか、`docs/x68k-usage/`（本資料）、`tools-host/`（MCPサーバ、`hu68disk`、`sram_switch`、
   `aiq-bridge` など）、`tools-x68k/`（`HOSTDRV.SYS`、`GED.X` など）が入っています。
-  `aiq-bridge` はmacOS / Linux版だけに入っています（`hu68disk`・`sram_switch` はWindows版にも入っています）。
+  Windows版の `aiq-bridge` は実機との接続用です（Windows版の ix68k には RS-232C の接続機能がありません）。
 - **git cloneして使う**: 手元の `docs/x68k-usage/` をそのまま参照できます。AIエージェントには
   リポジトリのルートで作業させると、逆引きインデックスと各資料を直接読ませられます。

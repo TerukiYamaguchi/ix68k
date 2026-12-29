@@ -189,6 +189,7 @@ stage_host_tools() {
     done
     mkdir -p "$dest/aiq-bridge"
     cp "$ROOT/$TOOLS_HOST_DIR/aiq-bridge/aiq_bridge.py" "$ROOT/$TOOLS_HOST_DIR/aiq-bridge/docs_search.py" \
+        "$ROOT/$TOOLS_HOST_DIR/aiq-bridge/serial_port.py" \
         "$ROOT/$TOOLS_HOST_DIR/aiq-bridge/README.md" "$dest/aiq-bridge/"
     cp -R "$ROOT/$TOOLS_HOST_DIR/aiq-bridge/prompts" "$dest/aiq-bridge/"
 }
@@ -343,7 +344,7 @@ verify_zip() {
         ".mcp.json" "tools-host/mcp/ix68k_mcp_server.py" "tools-host/mcp/ix68k_wire.py" "tools-host/mcp/pyproject.toml"
         "tools-host/mcp/uv.lock" "tools-host/mcp/MCP_TOOLS.md" "tools-host/mcp/text_profiles" "tools-host/mcp/README.md"
         "tools-host/hu68disk/hu68disk" "tools-host/hu68disk/README.md" "tools-host/sram_switch/sram_switch"
-        "tools-host/sram_switch/README.md" "tools-host/aiq-bridge/aiq_bridge.py" "tools-host/aiq-bridge/docs_search.py"
+        "tools-host/sram_switch/README.md" "tools-host/aiq-bridge/aiq_bridge.py" "tools-host/aiq-bridge/docs_search.py" "tools-host/aiq-bridge/serial_port.py"
         "tools-host/aiq-bridge/prompts/system.md" "tools-host/aiq-bridge/README.md"
         "tools-host/cgrom_gen/cgrom_gen" "tools-host/cgrom_gen/README.md"
         "rom" "disk" "docs/x68k-usage"

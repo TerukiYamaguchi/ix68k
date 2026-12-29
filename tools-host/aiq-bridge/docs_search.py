@@ -1,4 +1,4 @@
-"""docs/x68k-usage の操作資料から、質問に関連する断片を検索する。
+"""docs/x68k-usage の操作資料と同梱ツールの README.TXT から、質問に関連する断片を検索する。
 
 資料を見出しごとの断片に分け、BM25 で質問との関連が高い順に選ぶ。
 日本語は 2 文字ずつ(bigram)、英数字は語単位で照合する。標準ライブラリのみ。
@@ -12,6 +12,12 @@ from pathlib import Path
 
 DOC_SUBDIRS = ("guide", "official", "freeware", "development")
 HEADING_PATTERN = re.compile(r"^(#{1,3})\s+(.*)$")
+TOOLS_DIR_NAME = "tools-x68k"
+TOOL_README_NAME = "README.TXT"
+TOOL_README_ENCODING = "cp932"  # Human68k 向けの文書は Shift_JIS
+TOOL_README_STATUS = "同梱ツールの説明"
+TOOL_HEADING_PATTERN = re.compile(r"^(●)\s*(.*)$")
+HUMAN68K_EOF = "\x1a"
 FRONTMATTER_DELIMITER = "---"
 ASCII_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9_$]+(?:\.[A-Za-z0-9_$]+)*")
 CJK_RUN_PATTERN = re.compile(r"[^\x00-\x7f\s、。，．・「」『』（）()：:;,.!?！？\-—=|>*`#/\\]+")
@@ -74,8 +80,14 @@ def chunk_document(source: str, text: str) -> tuple[list[Chunk], str]:
     meta, body = parse_frontmatter(text)
     status = meta.get("検証状態", UNKNOWN_STATUS)
     exe_stem = meta.get("exe", "").split(".")[0].lower()
+    return split_sections(source, status, Path(source).stem, body, HEADING_PATTERN), exe_stem
+
+
+def split_sections(source: str, status: str, first_title: str, body: str,
+                   heading_pattern: re.Pattern) -> list[Chunk]:
+    """本文を見出しごとの断片に分ける。見出し行の 2 番目のグループを題名にする。"""
     chunks: list[Chunk] = []
-    title, buffer = Path(source).stem, []
+    title, buffer = first_title, []
 
     def flush() -> None:
         joined = "\n".join(buffer).strip()
@@ -84,14 +96,14 @@ def chunk_document(source: str, text: str) -> tuple[list[Chunk], str]:
                 chunks.append(Chunk(source, status, title, part.strip()))
 
     for line in body.splitlines():
-        match = HEADING_PATTERN.match(line)
+        match = heading_pattern.match(line)
         if match:
             flush()
             title, buffer = match.group(2).strip(), [line]
         else:
             buffer.append(line)
     flush()
-    return chunks, exe_stem
+    return chunks
 
 
 def tokenize(text: str) -> tuple[list[str], list[str]]:
@@ -109,6 +121,8 @@ class DocsIndex:
     def __init__(self, docs_root: Path):
         self.chunks: list[Chunk] = []
         self.exe_sources: dict[str, str] = {}
+        # tools-x68k は docs/x68k-usage の 2 つ上。リポジトリと配布物の展開先で同じ配置。
+        tools_root = docs_root.resolve().parent.parent / TOOLS_DIR_NAME
         for subdir in DOC_SUBDIRS:
             for path in sorted((docs_root / subdir).rglob("*.md")):
                 source = path.relative_to(docs_root).as_posix()
@@ -116,6 +130,14 @@ class DocsIndex:
                 self.chunks.extend(chunks)
                 if exe_stem and chunks:
                     self.exe_sources[exe_stem] = source
+        for path in sorted(tools_root.glob(f"*/{TOOL_README_NAME}")):
+            tool_name = path.parent.name
+            source = path.relative_to(tools_root.parent).as_posix()
+            text = path.read_text(encoding=TOOL_README_ENCODING).rstrip(HUMAN68K_EOF)
+            chunks = split_sections(source, TOOL_README_STATUS, tool_name, text, TOOL_HEADING_PATTERN)
+            self.chunks.extend(chunks)
+            if chunks:
+                self.exe_sources[tool_name.lower()] = source
         self.term_counts = [Counter(sum(tokenize(c.search_text()), [])) for c in self.chunks]
         self.lengths = [sum(counts.values()) for counts in self.term_counts]
         self.average_length = (sum(self.lengths) / len(self.lengths)) if self.lengths else 0.0
