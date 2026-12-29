@@ -687,7 +687,7 @@ static void mcp_cmd_disk_status(x68k_bus_t *bus, mcp_context_t *ctx, const char 
 static void mcp_cmd_key_scan(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
     (void)ctx;
-    iocs_key_wait_input_queued();
+    iocs_key_wait_discard();
     pal_key_inject_raw((uint32_t)strtoul(args, NULL, 16));
     mcp_ok();
 }
@@ -695,7 +695,7 @@ static void mcp_cmd_key_scan(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
 static void mcp_cmd_key_down(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
     (void)ctx;
-    iocs_key_wait_input_queued();
+    iocs_key_wait_discard();
     pal_key_inject_down((uint32_t)strtoul(args, NULL, 16));
     mcp_ok();
 }
@@ -703,7 +703,7 @@ static void mcp_cmd_key_down(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
 static void mcp_cmd_key_up(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
     (void)bus;
     (void)ctx;
-    iocs_key_wait_input_queued();
+    iocs_key_wait_discard();
     pal_key_inject_up((uint32_t)strtoul(args, NULL, 16));
     mcp_ok();
 }
@@ -718,13 +718,12 @@ static void mcp_cmd_key_clear(x68k_bus_t *bus, mcp_context_t *ctx, const char *a
     mcp_ok();
 }
 
-/* KEY CHECK: いま B_KEYINP 待ちかを即座に返す（ノンブロッキング）。 */
+/* KEY CHECK: いまキー入力待ちかを即座に返す（ノンブロッキング）。 */
 static void mcp_cmd_key_check(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
-    (void)bus;
     (void)ctx;
     (void)args;
     char reply[16];
-    int len = snprintf(reply, sizeof(reply), "OK %d\n", s_app.key_input_waiting ? 1 : 0);
+    int len = snprintf(reply, sizeof(reply), "OK %d\n", iocs_key_wait_is_waiting(bus));
     mcp_reply(reply, (size_t)len);
 }
 
@@ -802,7 +801,7 @@ static void mcp_cmd_paste(x68k_bus_t *bus, mcp_context_t *ctx, const char *args)
     /* キューへの予約時点で前回のKEY WAITを解除する。実際の最初の文字はpollで
      * 注入されるので、ここで解除しないと run_command() の後段KEY WAITが古い
      * 待ちを見て早期完了してしまう。 */
-    iocs_key_wait_input_queued();
+    iocs_key_wait_discard();
     ctx->paste_len = 0;
     ctx->paste_idx = 0;
     while (args[0] && args[1] && ctx->paste_len < (int)sizeof(ctx->paste_queue)) {
@@ -898,6 +897,7 @@ static void mcp_cmd_mem_write(x68k_bus_t *bus, mcp_context_t *ctx, const char *a
     }
     for (size_t i = 0; i < ctx->request_body_len; i++)
         x68k_bus_write_byte(bus, addr + (uint32_t)i, ctx->request_body[i]);
+    iocs_key_wait_discard();
     mcp_ok();
 }
 
@@ -1724,6 +1724,7 @@ static void mcp_cmd_dbg_step(x68k_bus_t *bus, mcp_context_t *ctx, const char *ar
     }
     long count = args[0] ? strtol(args, NULL, 10) : 1;
     dbg_step(bus, (int)count);
+    iocs_key_wait_discard(); /* ステップ実行は採取を通らない */
     mcp_send_stopinfo();
 }
 
@@ -1827,13 +1828,14 @@ static void mcp_cmd_snapshot_status(x68k_bus_t *bus, mcp_context_t *ctx, const c
 
 /* ---- 非同期待ち（KEY WAIT / DBG WAIT） --------------------------------- */
 
-static int mcp_wait_keyin_done(void) {
-    return s_app.key_input_waiting != 0;
+static int mcp_wait_keyin_done(x68k_bus_t *bus) {
+    return iocs_key_wait_is_waiting(bus);
 }
 static void mcp_wait_keyin_reply(void) {
     mcp_reply("OK 1\n", 5);
 }
-static int mcp_wait_dbg_done(void) {
+static int mcp_wait_dbg_done(x68k_bus_t *bus) {
+    (void)bus;
     return dbg_is_paused();
 }
 static void mcp_wait_dbg_reply(void) {
@@ -1843,7 +1845,7 @@ static void mcp_wait_dbg_reply(void) {
 /* 待ちの種類ごとの「完了判定」と「完了時の応答」。新しい待ちを足すときは
  * mcp_wait_kind_t に1つ増やしてここに2関数を書くだけでよい。 */
 static const struct {
-    int (*is_done)(void);
+    int (*is_done)(x68k_bus_t *bus);
     void (*reply)(void);
 } s_wait_ops[MCP_WAIT_KIND_COUNT] = {
     [MCP_WAIT_NONE] = {NULL, NULL},
@@ -1852,8 +1854,9 @@ static const struct {
 };
 
 /* 完了していれば即応答、していなければ後続フレームのpollへ持ち越す。 */
-static void mcp_wait_begin(mcp_context_t *ctx, mcp_wait_kind_t kind, const char *args) {
-    if (s_wait_ops[kind].is_done()) {
+static void mcp_wait_begin(x68k_bus_t *bus, mcp_context_t *ctx, mcp_wait_kind_t kind,
+                           const char *args) {
+    if (s_wait_ops[kind].is_done(bus)) {
         s_wait_ops[kind].reply();
         return;
     }
@@ -1863,13 +1866,11 @@ static void mcp_wait_begin(mcp_context_t *ctx, mcp_wait_kind_t kind, const char 
 }
 
 static void mcp_cmd_key_wait(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
-    (void)bus;
-    mcp_wait_begin(ctx, MCP_WAIT_KEYIN, args);
+    mcp_wait_begin(bus, ctx, MCP_WAIT_KEYIN, args);
 }
 
 static void mcp_cmd_dbg_wait(x68k_bus_t *bus, mcp_context_t *ctx, const char *args) {
-    (void)bus;
-    mcp_wait_begin(ctx, MCP_WAIT_DBG, args);
+    mcp_wait_begin(bus, ctx, MCP_WAIT_DBG, args);
 }
 
 /* ---- グループ表 -------------------------------------------------------- */
@@ -2046,9 +2047,8 @@ int mcp_commands_handle(x68k_bus_t *bus, mcp_context_t *context, const char *lin
 }
 
 void mcp_commands_poll(x68k_bus_t *bus, mcp_context_t *context) {
-    iocs_key_wait_poll(bus);
     if (context->wait_kind != MCP_WAIT_NONE) {
-        if (s_wait_ops[context->wait_kind].is_done()) {
+        if (s_wait_ops[context->wait_kind].is_done(bus)) {
             s_wait_ops[context->wait_kind].reply();
             context->wait_kind = MCP_WAIT_NONE;
         } else if (pal_get_ticks_us() >= context->wait_deadline) {

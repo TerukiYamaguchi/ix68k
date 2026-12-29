@@ -175,6 +175,7 @@ void app_reset_machine_ram(x68k_bus_t *bus, const x68k_ram_init_t *ram_init,
 
 void app_linef_hook(mc68k_state_t *cpu, uint32_t pc, uint16_t opword, void *ctx) {
     fline_trace_hook(cpu, pc, opword, NULL);
+    iocs_key_wait_linef(ctx, opword);
     if (opword == DOS_GETS_OPWORD)
         x68k_bus_end_turbo_boot(ctx);
 }

@@ -65,11 +65,16 @@ void x68k_cycle_catchup(x68k_bus_t *bus, int ran) {
     (void)bus;
     (void)ran;
 }
-void iocs_key_wait_input_queued(void) {
-    s_app.key_input_waiting = 0;
+uint32_t iocs_key_wait_history(void) {
+    return 0;
 }
-void iocs_key_wait_poll(x68k_bus_t *bus) {
+void iocs_key_wait_set_history(uint32_t history) {
+    (void)history;
+}
+void iocs_key_wait_discard(void) {}
+int iocs_key_wait_is_waiting(x68k_bus_t *bus) {
     (void)bus;
+    return 0;
 }
 void mcp_screenshot_refresh(x68k_bus_t *bus) {
     (void)bus;

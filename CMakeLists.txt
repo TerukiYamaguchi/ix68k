@@ -268,6 +268,7 @@ add_executable(ix68k
     src/mcp/text_event.c
     src/mcp/text_probe.c
     src/mcp/commands.c
+    src/mcp/key_wait.c
     src/mcp/fline_trace.c
     src/mcp/debugger.c
     src/mcp/perf.c
@@ -507,6 +508,11 @@ add_test(NAME fpu_fpcp_x68030_test COMMAND fpu_fpcp_x68030_test)
 add_executable(frame_timing_test tests/frame_timing_test.c)
 target_include_directories(frame_timing_test PRIVATE src include)
 add_test(NAME frame_timing_test COMMAND frame_timing_test)
+
+# KEY CHECK / KEY WAIT の入力待ち判定（Issue #24）。合成した ROM で試験する。
+add_executable(key_wait_test tests/key_wait_test.c src/mcp/key_wait.c)
+target_include_directories(key_wait_test PRIVATE src include)
+add_test(NAME key_wait_test COMMAND key_wait_test)
 
 # MCPソケットパスの環境変数解決ロジック。純ロジックのため
 # ソケット・SDL・busいずれにも依存しない。

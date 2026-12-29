@@ -1,5 +1,6 @@
 #include "app_internal.h"
 #include "mcp/debugger.h"
+#include "mcp/key_wait.h"
 #include "mcp/text_event.h"
 #include "platform/platform.h"
 #include "bus/x68k_bus.h"
@@ -13,89 +14,112 @@
 
 /* --- IOCSRING: IOCSコール履歴（暴走時の事後解析用） --- */
 #define IOCS_RING_SIZE 128
+#define KEY_WAIT_FC_SUPERVISOR_DATA 5u
+#define KEY_WAIT_FC_SUPERVISOR_PROGRAM 6u
 typedef struct {
     uint16_t fn;
     uint32_t d1, d2, a1, pc;
 } iocs_log_t;
 static iocs_log_t s_iocs_ring[IOCS_RING_SIZE];
 
-/* MCP WAIT_KEYIN 用ヒューリスティック:
- * COMMAND.X のプロンプト入力待ちは B_KEYINP(fn=0)でブロックせず、
- * B_KEYSNS(0x01)/B_SFTSNS(0x02)を高頻度でノンブロッキングポーリングする
- * （1フレーム=CYCLES_PER_FRAME=166666サイクルの間に数千回呼ばれる）。
- * 1フレーム内でこれ以外のIOCS呼び出しが無く、かつポーリング回数が
- * 閾値を超えたフレームがKEYWAIT_DEBOUNCE_FRAMES連続したら「入力待ち」と
- * 判定する（デバウンスは単発の巡回チェックによる誤検出を防ぐため）。 */
-#define KEYWAIT_POLL_THRESHOLD  50
-#define KEYWAIT_DEBOUNCE_FRAMES 2
-static int s_kw_poll_count = 0;
-static int s_kw_other_count = 0;
-static int s_kw_idle_streak = 0;
-/* B_KEYINP入口で確認できた待機は、同フレーム中のTimer C等の無関係な
- * IOCS呼び出しで消してはならない。MCPが次の入力を予約するまで保持する。 */
-static int s_kw_direct_waiting = 0;
+/* MCP の KEY CHECK / KEY WAIT の判定は mcp/key_wait.c。ここではバスと CPU を渡す。 */
+static key_wait_t s_key_wait;
 
-static void iocs_key_wait_mark_if_rom_loop(x68k_bus_t *bus) {
-    if (!bus || s_app.key_input_paste_active || x68k_bus_mfp_usart_rx_pending(bus) ||
-        !s_app.cpu)
-        return;
-    uint32_t pc = mc68k_get_pc(s_app.cpu);
-    /* Human68kはTRAP #15でなく、$400/$404のIOCSベクタ先を直接callすることがある。
-     * B_KEYINP/B_KEYSNSのROMループ本体（入口から256バイト）にPCがあれば入力待ち。 */
-    for (uint32_t vector = 0x400; vector <= 0x404; vector += 4) {
-        uint32_t entry = x68k_bus_peek32(bus, vector);
-        if (entry >= 0xF80000u && entry <= 0xFFFF00u && pc >= entry && pc < entry + 0x100u) {
-            s_kw_direct_waiting = s_app.key_input_waiting = 1;
-            return;
-        }
-    }
+static uint8_t kw_rom_byte(void *ctx, uint32_t addr) {
+    return x68k_bus_peek8((const x68k_bus_t *)ctx, addr);
+}
+static int kw_read_code(void *ctx, uint32_t addr, uint8_t *buf, uint32_t len) {
+    (void)ctx;
+    return mc68k_debug_read_bytes_fc(s_app.cpu, addr, buf, len, KEY_WAIT_FC_SUPERVISOR_PROGRAM);
+}
+static int kw_read_data(void *ctx, uint32_t addr, uint8_t *buf, uint32_t len) {
+    (void)ctx;
+    return mc68k_debug_read_bytes_fc(s_app.cpu, addr, buf, len, KEY_WAIT_FC_SUPERVISOR_DATA);
+}
+static uint32_t kw_pc(void *ctx) {
+    (void)ctx;
+    return mc68k_get_pc(s_app.cpu);
+}
+static uint32_t kw_a7(void *ctx) {
+    (void)ctx;
+    mc68k_regs_t regs;
+    mc68k_get_regs(s_app.cpu, &regs);
+    return regs.a[7];
+}
+static int kw_supervisor(void *ctx) {
+    (void)ctx;
+    return mc68k_is_supervisor(s_app.cpu);
+}
+static int kw_irq_mask(void *ctx) {
+    (void)ctx;
+    mc68k_regs_t regs;
+    mc68k_get_regs(s_app.cpu, &regs);
+    return (regs.sr >> 8) & 7;
+}
+static int kw_format_frame(void *ctx) {
+    (void)ctx;
+    return mc68k_get_model(s_app.cpu) != MC68K_MODEL_68000;
+}
+static uint32_t kw_rx_count(void *ctx) {
+    return x68k_bus_mfp_usart_rx_accepted((const x68k_bus_t *)ctx);
+}
+static int kw_input_busy(void *ctx) {
+    return s_app.key_input_paste_active || app_type_pending() ||
+           x68k_bus_mfp_usart_rx_pending((const x68k_bus_t *)ctx);
 }
 
-void iocs_key_wait_poll(x68k_bus_t *bus) {
-    iocs_key_wait_mark_if_rom_loop(bus);
+static key_wait_env_t kw_env(x68k_bus_t *bus) {
+    return (key_wait_env_t){.ctx = bus,
+                            .rom_byte = kw_rom_byte,
+                            .read_code = kw_read_code,
+                            .read_data = kw_read_data,
+                            .pc = kw_pc,
+                            .a7 = kw_a7,
+                            .supervisor = kw_supervisor,
+                            .irq_mask = kw_irq_mask,
+                            .format_frame = kw_format_frame,
+                            .rx_count = kw_rx_count,
+                            .input_busy = kw_input_busy};
 }
 
-/* main.c のフレームループから1フレームに1回呼ぶ。 */
-void iocs_key_wait_frame_tick(void) {
-    /* frame tick単独ではバスを持たない。MCP経路はiocs_key_wait_poll()が即時観測する。 */
-    if (s_kw_direct_waiting) {
-        s_app.key_input_waiting = 1;
-        s_kw_poll_count = 0;
-        s_kw_other_count = 0;
-        return;
-    }
-    if (s_kw_other_count == 0 && s_kw_poll_count >= KEYWAIT_POLL_THRESHOLD) {
-        if (s_kw_idle_streak < KEYWAIT_DEBOUNCE_FRAMES)
-            s_kw_idle_streak++;
-        if (s_kw_idle_streak >= KEYWAIT_DEBOUNCE_FRAMES)
-            s_app.key_input_waiting = 1;
-    } else {
-        s_kw_idle_streak = 0;
-        s_app.key_input_waiting = 0;
-    }
-    s_kw_poll_count = 0;
-    s_kw_other_count = 0;
+void iocs_key_wait_init(x68k_bus_t *bus) {
+    const key_wait_env_t env = kw_env(bus);
+    key_wait_init(&s_key_wait, &env);
+    if (!s_key_wait.loop_head)
+        pal_log("KEY WAIT: ROM のキー待ちループが見つかりません（入力待ちを検出しません）\n");
 }
 
-/* MCP RESET から呼ぶ。RESET前の状態（例: 直前まで真の入力待ちだった）が残ると、
- * リセット直後の一時的な誤検出窓になり得るため明示的にクリアする。 */
+void iocs_key_wait_sample(x68k_bus_t *bus) {
+    const key_wait_env_t env = kw_env(bus);
+    key_wait_sample(&s_key_wait, &env);
+}
+
+void iocs_key_wait_linef(x68k_bus_t *bus, uint16_t opword) {
+    const key_wait_env_t env = kw_env(bus);
+    key_wait_linef(&s_key_wait, &env, opword);
+}
+
+uint32_t iocs_key_wait_history(void) {
+    return key_wait_history(&s_key_wait);
+}
+
+void iocs_key_wait_set_history(uint32_t history) {
+    key_wait_set_history(&s_key_wait, history);
+}
+
+int iocs_key_wait_is_waiting(x68k_bus_t *bus) {
+    if (!bus || !s_app.cpu)
+        return 0;
+    const key_wait_env_t env = kw_env(bus);
+    return key_wait_is_waiting(&s_key_wait, &env);
+}
+
 void iocs_key_wait_reset(void) {
-    s_kw_poll_count = 0;
-    s_kw_other_count = 0;
-    s_kw_idle_streak = 0;
-    s_kw_direct_waiting = 0;
-    s_app.key_input_waiting = 0;
+    key_wait_reset(&s_key_wait);
 }
 
-void iocs_key_wait_input_queued(void) {
-    /* PASTE開始時など、CPUがまだ次の命令を実行していない時点でも古い
-     * B_KEYINP待ちを解除する。さもないと直後のKEY WAITが前回の待ちを見て
-     * 即完了し、投入したコマンドの実行完了を待てない。 */
-    s_kw_poll_count = 0;
-    s_kw_other_count = 0;
-    s_kw_idle_streak = 0;
-    s_kw_direct_waiting = 0;
-    s_app.key_input_waiting = 0;
+void iocs_key_wait_discard(void) {
+    key_wait_discard(&s_key_wait);
 }
 
 /* IOCSRINGを整形。buf=NULL なら pal_log に出力。戻り値=buf 書き込み長 */
@@ -331,23 +355,11 @@ int iocs_handler(mc68k_state_t *cpu, int trap_num, void *ctx) {
                 regs.d[2], regs.d[3], regs.a[1], mc68k_get_pc(cpu));
     }
 
-    /* B_KEYINPはROM内のキーボード処理から再発行されることがある。ROMを委譲する
-     * 下の早期returnより先に観測だけ行い、実際のIOCS処理は従来どおりROMへ渡す。
-     * PASTE中は各文字の間に空FIFOとなるため、完了待ちの誤検出を避けて抑制する。 */
-    if (fn == 0x00u && !s_app.key_input_paste_active && !x68k_bus_mfp_usart_rx_pending(bus))
-        s_kw_direct_waiting = s_app.key_input_waiting = 1;
-
     /* ROM 内コードからの TRAP #15 は ROM 自身の IOCS ハンドラに処理させる。
      * mc68k_get_pc() は TRAP の次のアドレス（スタックに積まれた復帰アドレス）を返す。 */
     if (mc68k_get_pc(cpu) >= 0xF80000u) {
         return 0; /* ベクタテーブル経由で ROM IOCS ハンドラへ */
     }
-
-    /* WAIT_KEYIN ヒューリスティック用カウント（fn=0 は下のcaseで直接管理するため除外） */
-    if (fn == 0x01u || fn == 0x02u)
-        s_kw_poll_count++;
-    else if (fn != 0x00u)
-        s_kw_other_count++;
 
     switch (fn) {
     /* ---- キーボード系 IOCS (#0x00-#0x09): ROM純正ドライバへ委譲。

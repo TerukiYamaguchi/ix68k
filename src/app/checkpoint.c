@@ -18,6 +18,7 @@ typedef struct {
     mc68k_snapshot_t *cpu;
     x68k_bus_snapshot_t *bus;
     app_audio_snapshot_t *audio;
+    uint32_t key_wait_history;
 } checkpoint_slot_t;
 static checkpoint_slot_t s_slot;
 static checkpoint_env_t s_env;
@@ -118,6 +119,7 @@ checkpoint_result_t checkpoint_save(x68k_bus_t *bus) {
         slot_destroy(&next);
         return CHECKPOINT_OOM;
     }
+    next.key_wait_history = iocs_key_wait_history();
     next.used = true;
     slot_destroy(&s_slot);
     s_slot = next;
@@ -173,6 +175,7 @@ checkpoint_result_t checkpoint_load(x68k_bus_t *bus) {
                sizeof(*s_slot.audio->fifo) * (size_t)s_slot.audio->fifo_len * 2u);
     if (s_env.host_cleanup)
         s_env.host_cleanup();
+    iocs_key_wait_set_history(s_slot.key_wait_history);
     dbg_wp_rearm_all();
     dbg_enter_snapshot_stop();
     return CHECKPOINT_OK;

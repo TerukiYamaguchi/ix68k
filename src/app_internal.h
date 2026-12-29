@@ -77,7 +77,6 @@ typedef struct {
     int whiteband_halt_on;
     int iocs_ring_pos;
     int iocs_ring_cnt;
-    volatile int key_input_waiting;
     /* MCP PASTEが文字を順次注入中なら1。途中のB_KEYINPを「次のコマンドを
      * 受け付けられる待機」と誤認しないため、commands.cが管理する。 */
     volatile int key_input_paste_active;
@@ -134,7 +133,7 @@ void app_force_fd0_boot_cancel(x68k_bus_t *bus);
 void app_force_fd0_boot_finish_if_read(x68k_bus_t *bus);
 int app_force_fd0_boot_active(void);
 
-/* s_app の iocs_ring_* / key_input_waiting は iocs.c が更新する。
+/* s_app の iocs_ring_* は iocs.c が更新する。
  * trace_iocs / whiteband_halt_on は mcp/commands.c（DIAG IOCS / WHITEBAND）と
  * main.c（起動時設定）が設定し、iocs.c が参照する（trace_iocs は _ABORTRST で iocs.c が解除）。
  * trace_fline / fline_exclude* は mcp/commands.c（DIAG FLINE）が設定し、
@@ -144,18 +143,28 @@ int app_force_fd0_boot_active(void);
 /* main.c が TRAP #15 ハンドラとして登録する。 */
 int iocs_handler(mc68k_state_t *cpu, int trap_num, void *ctx);
 
-/* WAIT_KEYIN のポーリング状態をフレーム単位で集計する。 */
-void iocs_key_wait_frame_tick(void);
+/* KEY CHECK / KEY WAIT の入力待ち判定（mcp/key_wait.c へ橋渡しする）。
+ * init は ROM の読み込みと CPU の生成の後に 1 回呼ぶ。 */
+void iocs_key_wait_init(x68k_bus_t *bus);
 
-/* MCPの待機pollから呼ぶ。IOCSベクタ先を直接実行するROM待機ループも検出する。 */
-void iocs_key_wait_poll(x68k_bus_t *bus);
+/* CPU 実行のチャンクごとに呼ぶ。 */
+void iocs_key_wait_sample(x68k_bus_t *bus);
 
-/* WAIT_KEYIN のポーリング状態をクリアする。 */
+/* Line-F 例外の命令語を渡す（入力系 DOS コールの発行を覚える）。 */
+void iocs_key_wait_linef(x68k_bus_t *bus, uint16_t opword);
+
+/* スナップショットに保存・復元する DOS コールの発行履歴。 */
+uint32_t iocs_key_wait_history(void);
+void iocs_key_wait_set_history(uint32_t history);
+
+/* いまゲストがキー入力を待っていれば 1。 */
+int iocs_key_wait_is_waiting(x68k_bus_t *bus);
+
+/* RESET・スナップショット復元で、観測・入力の世代・発行履歴を捨てる。 */
 void iocs_key_wait_reset(void);
 
-/* MCP入力をキューへ積む直前に呼ぶ。直前の B_KEYINP 待ち通知を
- * 解除し、同じフレームに残った旧ポーリング集計がそれを復活させないようにする。 */
-void iocs_key_wait_input_queued(void);
+/* MCP の入力投入・メモリ書き込み・ステップ実行で、それまでの観測を捨てる。 */
+void iocs_key_wait_discard(void);
 
 /* ---- mcp/server.c 定義 ---- */
 void mcp_init(void);

@@ -12,6 +12,15 @@ int dbg_is_paused(void) { return s_paused; }
 void dbg_wp_rearm_all(void) {}
 void dbg_enter_snapshot_stop(void) { s_paused = 1; }
 
+/* iocs.c の代わり。保存と復元で DOS コールの発行履歴が受け渡されることを確かめる。 */
+static uint32_t s_history;
+uint32_t iocs_key_wait_history(void) {
+    return s_history;
+}
+void iocs_key_wait_set_history(uint32_t history) {
+    s_history = history;
+}
+
 int main(void) {
     x68k_bus_t *bus = x68k_bus_create();
     assert(bus != NULL);
@@ -28,13 +37,21 @@ int main(void) {
     s_app.audio_buffers.adpcm_fifo[3] = 22;
     bus->ram[0x1234] = 0x5A;
     checkpoint_init(NULL);
+    s_history = 5;
     assert(checkpoint_save(bus) == CHECKPOINT_OK);
+    s_history = 0;
     bus->ram[0x1234] = 0;
     s_app.audio_buffers.adpcm_fifo[0] = 0;
     assert(checkpoint_load(bus) == CHECKPOINT_OK);
     assert(bus->ram[0x1234] == 0x5A);
+    assert(s_history == 5);
     assert(s_app.audio_buffers.adpcm_fifo[0] == 11);
     assert(checkpoint_slot_state(bus, NULL) == CHECKPOINT_SLOT_VALID);
+    /* 復元に失敗したら、実行中の発行履歴は変わらない */
+    s_history = 9;
+    s_app.audio_buffers.fifo_frames = 1;
+    assert(checkpoint_load(bus) != CHECKPOINT_OK);
+    assert(s_history == 9);
     free(s_app.audio_buffers.adpcm_fifo);
     mc68k_destroy(s_app.cpu);
     x68k_bus_destroy(bus);

@@ -29,6 +29,10 @@ void fline_trace_hook(mc68k_state_t *cpu, uint32_t pc, uint16_t opword, void *ct
 }
 void dbg_continue(void) {}
 void iocs_key_wait_reset(void) {}
+void iocs_key_wait_linef(x68k_bus_t *bus, uint16_t opword) {
+    (void)bus;
+    (void)opword;
+}
 void mcp_perf_reset(void) {}
 void mcp_text_events_reset(void) {}
 void pal_audio_reset(void) {}

@@ -75,7 +75,6 @@ static int checkpoint_auto_input_pending(void) {
 static void checkpoint_host_cleanup(void) {
     pal_audio_reset();
     iocs_key_wait_reset();
-    s_app.key_input_waiting = 0;
     s_app.iocs_ring_cnt = 0;
     s_app.iocs_ring_pos = 0;
     mcp_text_events_reset();
@@ -698,6 +697,7 @@ int main(int argc, char *argv[]) {
     x68k_bus_mfp_set_cycle_source(bus, mfp_cycle_source, cpu);
     x68k_bus_dmac_set_cycle_source(bus, dmac_cycle_source, cpu);
     mc68k_set_trap_handler(cpu, iocs_handler, bus);
+    iocs_key_wait_init(bus);
     /* DIAG FLINE 用の Line-F 通知。無効な間はフック内で即座に戻る。 */
     mc68k_set_linef_hook(cpu, app_linef_hook, bus);
     /* PC履歴リングバッファ(PCRING)は既定オフ。-pcring true または MCP DIAG PCRING ON
@@ -1019,6 +1019,7 @@ int main(int argc, char *argv[]) {
                 int consumed = ran;
                 if (consumed <= 0)
                     consumed = cpu_is_waiting(cpu) ? chunk : 1;
+                iocs_key_wait_sample(bus);
                 x68k_cycle_catchup(bus, consumed);
                 mcp_perf_account(ran, consumed);
                 remaining -= consumed;
@@ -1107,7 +1108,6 @@ int main(int argc, char *argv[]) {
                     pal_log("Raster palette writes during V-DISP: gfx=%u text/sp=%u bytes\n",
                             gfx_writes, text_writes);
             }
-            iocs_key_wait_frame_tick(); /* WAIT_KEYIN ポーリング検出の1フレーム集計 */
             /* _B_PUTMES 描画後のTVRAMを取り込む。呼ぶのはこのフレームのCPU実行を
              * 早期break無しに完走した場合のみ: 上の if (!dbg_is_paused()) は
              * ブロック入口でしか評価されないため、ループ内で dbg_after_chunk() が

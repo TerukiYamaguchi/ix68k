@@ -2421,7 +2421,7 @@ def breakpoint(
 
 @mcp.tool()
 def key_wait(action: str = "wait", timeout_ms: int = 5000) -> str:
-    """CPU が IOCS B_KEYINP(fn=0) でキー入力待ち(キューが空)かを調べる。
+    """ゲストがキー入力を待っているかを調べる。
     COMMAND.X 等がプロンプトで次の入力を待っている瞬間を検出でき、固定の
     time.sleep より速く確実に paste_text/key(action="press") を送れる
     （早すぎる送信による文字欠落や、待ちすぎによる時間浪費を防ぐ）。
@@ -2432,7 +2432,10 @@ def key_wait(action: str = "wait", timeout_ms: int = 5000) -> str:
     timeout_ms: action="wait"の最大待機ミリ秒（デフォルト5000, 最大25000）
     戻り値: "WAITING=1"（キー入力待ち）または "WAITING=0"（そうでない。
         action="check"のみ返りうる）。
-    B_KEYINP/B_KEYSNSのIOCSベクタ先で動くROM待機ループも即時に検出する。
+    ROM の B_KEYINP の待ちと、Human68k の入力系 DOS コール(GETCHAR/INKEY/GETC/
+    GETS/GETSS)の中の待ちを検出する。B_KEYSNS を自分で繰り返すプログラムや、
+    FGETS/READ で標準入力を読む待ちは検出しない。^C で GETS を中断した直後は、
+    ^C の表示が終わる前に待ちと判定することがある。詳しくは MCP_TOOLS.md。
     """
     action = action.lower()
 

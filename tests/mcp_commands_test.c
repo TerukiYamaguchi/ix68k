@@ -68,11 +68,21 @@ void x68k_cycle_catchup(x68k_bus_t *bus, int ran) {
     (void)bus;
     (void)ran;
 }
-void iocs_key_wait_input_queued(void) {
-    s_app.key_input_waiting = 0;
+static int s_key_wait_discards;
+static int s_key_waiting;
+uint32_t iocs_key_wait_history(void) {
+    return 0;
 }
-void iocs_key_wait_poll(x68k_bus_t *bus) {
+void iocs_key_wait_set_history(uint32_t history) {
+    (void)history;
+}
+void iocs_key_wait_discard(void) {
+    s_key_waiting = 0;
+    s_key_wait_discards++;
+}
+int iocs_key_wait_is_waiting(x68k_bus_t *bus) {
     (void)bus;
+    return s_key_waiting;
 }
 
 /* SCREENSHOTはレンダラ一式を要するので、長さだけ意味のあるダミーを返す。 */
@@ -479,9 +489,9 @@ static void test_breakpoint_lifecycle(void) {
 /* ---- 6. PASTE キューと逆アセンブル ------------------------------------- */
 
 static void test_paste_and_disasm(void) {
-    s_app.key_input_waiting = 1;
+    s_key_waiting = 1;
     assert(strcmp(run("PASTE 414243"), "OK\n") == 0);
-    assert(s_app.key_input_waiting == 0);
+    assert(s_key_waiting == 0);
     assert(s_app.key_input_paste_active == 1);
     assert(s_ctx.paste_len == 3);
     assert(s_ctx.paste_queue[0] == 'A' && s_ctx.paste_queue[2] == 'C');
@@ -554,11 +564,11 @@ static void test_misc_replies(void) {
     assert(strstr((char *)disks, "FD3=\n") != NULL);
 
     /* KEYWAITは 0/1 の機械可読な1行。 */
-    s_app.key_input_waiting = 0;
+    s_key_waiting = 0;
     assert(strcmp(run("KEY CHECK"), "OK 0\n") == 0);
-    s_app.key_input_waiting = 1;
+    s_key_waiting = 1;
     assert(strcmp(run("KEY CHECK"), "OK 1\n") == 0);
-    s_app.key_input_waiting = 0;
+    s_key_waiting = 0;
 
     /* DBG_STATUSは実行中ならSTATE=running（regsを含まない別書式、完全一致）。 */
     run("DBG STATUS");
@@ -1049,12 +1059,12 @@ static void test_snapshot_commands(void) {
 
 static void test_async_wait(void) {
     /* 完了済みなら即応答し、待ちは持ち越さない。 */
-    s_app.key_input_waiting = 1;
+    s_key_waiting = 1;
     assert(strcmp(run("KEY WAIT 1000"), "OK 1\n") == 0);
     assert(s_ctx.wait_kind == MCP_WAIT_NONE);
 
     /* 未完了なら応答せず、pollへ持ち越す。 */
-    s_app.key_input_waiting = 0;
+    s_key_waiting = 0;
     s_reply_len = 0;
     s_reply[0] = '\0';
     assert(mcp_commands_handle(s_bus, &s_ctx, "KEY WAIT 1000") == 1);
@@ -1062,11 +1072,11 @@ static void test_async_wait(void) {
     assert(s_ctx.wait_kind == MCP_WAIT_KEYIN);
 
     /* pollで条件が成立したら、そこで応答して待ちを終える。 */
-    s_app.key_input_waiting = 1;
+    s_key_waiting = 1;
     mcp_commands_poll(s_bus, &s_ctx);
     assert(strcmp(s_reply, "OK 1\n") == 0);
     assert(s_ctx.wait_kind == MCP_WAIT_NONE);
-    s_app.key_input_waiting = 0;
+    s_key_waiting = 0;
 
     /* 期限切れは異常ではないので、コード付きのTIMEOUTで返す。 */
     s_reply_len = 0;

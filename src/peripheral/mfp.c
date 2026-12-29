@@ -175,11 +175,16 @@ void x68k_bus_mfp_usart_rx_push(x68k_bus_t *b, uint8_t byte) {
     }
     b->mfp.usart_rx_fifo[b->mfp.usart_rx_tail] = byte;
     b->mfp.usart_rx_tail = next;
+    b->mfp.usart_rx_accepted++;
     mfp_usart_rx_try_load_latch(b);
 }
 
 int x68k_bus_mfp_usart_rx_pending(const x68k_bus_t *b) {
     return b && (b->mfp.usart_rx_bf || b->mfp.usart_rx_head != b->mfp.usart_rx_tail);
+}
+
+uint32_t x68k_bus_mfp_usart_rx_accepted(const x68k_bus_t *b) {
+    return b ? b->mfp.usart_rx_accepted : 0;
 }
 
 uint32_t x68k_bus_mfp_usart_rx_dropped(const x68k_bus_t *b) {

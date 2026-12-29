@@ -866,6 +866,9 @@ int x68k_bus_mfp_usart_rx_pending(const x68k_bus_t *bus);
 /* FIFO 満杯で破棄したキーボードバイトの累計数。 */
 uint32_t x68k_bus_mfp_usart_rx_dropped(const x68k_bus_t *bus);
 
+/* 受信 FIFO へ受理したバイト数の累計。 */
+uint32_t x68k_bus_mfp_usart_rx_accepted(const x68k_bus_t *bus);
+
 /* MFP USART RX FIFO を空にする（MCP paste_text 前のフラッシュ用）。 */
 void x68k_bus_mfp_usart_rx_clear(x68k_bus_t *bus);
 
