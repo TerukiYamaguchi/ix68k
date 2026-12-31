@@ -16,6 +16,7 @@ disk/FLOAT3.XDF（tools-host/dev/make_float3_xdf.sh が disk/HUMAN302.XDF から
 終わる。実行ファイルは環境変数 IX68K_BIN、ROM は IX68K_ROM、CGROM は IX68K_CGROM で上書きできる。
 """
 
+import itertools
 import os
 import shutil
 import subprocess
@@ -185,6 +186,8 @@ class Emulator:
 
 @unittest.skipIf(_missing_prerequisite(), str(_missing_prerequisite()))
 class Float3BoardPresent(unittest.TestCase):
+    ready_ids = itertools.count(1)  # _clear_basic_screen() の目印の番号
+
     @classmethod
     def setUpClass(cls):
         cls.emu = Emulator(fpu="on")
@@ -241,7 +244,16 @@ class Float3BoardPresent(unittest.TestCase):
         if BASIC_PROMPT not in self.emu.text():  # 前のテストが失敗して BASIC が動いていない場合
             self._start_basic()
 
+    def _clear_basic_screen(self):
+        """画面を消して BASIC.X が入力を処理し終えるまで待つ。前のテストが失敗して残した
+        実行中の文や古い結果を、次の文の判定に持ち込まない"""
+        marker = f"RD{next(self.ready_ids)}"
+        # 文字列を分けて書き、入力のエコーが目印と一致しないようにする
+        self.emu.type_basic_line(f'CLS:PRINT "{marker[:2]}"+"{marker[2:]}"')
+        self.assertTrue(self.emu.wait_result(marker), "BASIC が入力を受け付けませんでした")
+
     def _run_through_routine(self, statement, routine, expected_regs, expected_text):
+        self._clear_basic_screen()
         address = self.base + routine
         status, _ = self.emu.send(f"BP ADD {address:X}")
         self.assertTrue(status.startswith("OK"), status)

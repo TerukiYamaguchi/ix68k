@@ -1351,9 +1351,12 @@ def paste_text(text: str, wait: str = _PASTE_WAIT_IOCS) -> str:
     512バイトまで（超えるとエラー）。
     wait: 各行を送った後の待ち方。
       "iocs"（既定）— IOCSのキー入力待ちに安定して戻るまで待つ。Human68k向け。
-                     IOCSを使わないゲスト（NetBSD等）ではタイムアウトする。
+                     IOCSを使わないゲスト（NetBSD等）と、_B_KEYSNSを自分で
+                     繰り返して入力を待つプログラム（BASIC.X等）では、その入力待ちに
+                     戻る限りタイムアウトする。タイムアウトしてもその行は実行済みの
+                     ことがあるので、画面を確認してから送り直す。
       "none"        — IOCSの入力待ちは確認せず、PASTEキューの送出完了と、ゲストが
-                     MFP USART RXを読み切ったことだけを確認する。NetBSD等向け。
+                     MFP USART RXを読み切ったことだけを確認する。NetBSD、BASIC.X等向け。
                      保証するのは「ゲストに届いた」ことまでで、前のコマンドの完了や、
                      入力を捨てるプログラム（パスワード入力等）が受け取ったことは
                      保証しない。MFP USART RX FIFOの溢れで破棄されたバイトがあれば
@@ -1388,7 +1391,9 @@ def paste_text(text: str, wait: str = _PASTE_WAIT_IOCS) -> str:
                 raise RuntimeError(
                     f"タイムアウト: {line_no}行目 {line!r} の入力確認ができませんでした"
                     f"（{total_bytes}バイト送信済み。以降の行は送っていません）。"
-                    f'IOCSを使わないゲスト（NetBSD等）では確認できないため wait="none" を使ってください'
+                    f"IOCSを使わないゲスト（NetBSD等）や、_B_KEYSNSを自分で繰り返して入力を待つ"
+                    f'プログラム（BASIC.X等）では確認できないため wait="none" を使ってください。'
+                    f"送った行は実行済みのことがあるので、画面を確認してから送り直してください"
                 )
         elif not _wait_paste_drained(len(raw)):
             raise RuntimeError(
