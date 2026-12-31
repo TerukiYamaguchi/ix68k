@@ -14,6 +14,7 @@ MAX_HTABS = 16
 MAX_VTABS = 128
 FORM_UNIT = DOTS_PER_INCH // 2   # ESC F の単位
 MAX_MOVE = 1440
+PAGE_LENGTH_UNIT = DOTS_PER_INCH  # 給紙時のページ長はこの単位に切り上げる
 
 COLOR_BLACK = 0   # 3 ビットの色。重ね打ちは AND で合成する
 
@@ -41,6 +42,7 @@ class Item:
 class Layout:
     def __init__(self, paper="a4"):
         self.height = PAGE_HEIGHTS[paper]
+        self.initial_length = -(-self.height // PAGE_LENGTH_UNIT) * PAGE_LENGTH_UNIT
         self.sheets = [{}]
         self.reset_settings()
 
@@ -49,7 +51,7 @@ class Layout:
     def reset_settings(self):
         self.left = 0
         self.right = PAGE_WIDTH
-        self.page_length = self.height
+        self.page_length = self.initial_length
         self.bottom_margin = 0
         self.line_height = LINE_1_6
         self.default_line_height = LINE_1_6
@@ -72,23 +74,24 @@ class Layout:
         return min(self.page_start + self.page_length - self.bottom_margin, self.height)
 
     def _new_sheet(self):
+        """次の用紙を給紙する。ページ長は初期値に戻り、下余白は残る。"""
         self.sheets.append({})
+        self.page_length = self.initial_length
 
     def eject(self):
         self._new_sheet()
-        self.page_length = self.height
-        self.bottom_margin = 0
         self._home()
 
     def erase(self):
         self.sheet.clear()
-        self.page_length = self.height
+        self.page_length = self.initial_length
         self._home()
 
     def take_pages(self):
         """印字のある用紙を取り出し、次の用紙の左上に移る。"""
         pages = [list(s.items()) for s in self.sheets if s]
-        self.sheets = [{}]
+        self.sheets = []
+        self._new_sheet()
         self._home()
         return pages
 
