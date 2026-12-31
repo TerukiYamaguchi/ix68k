@@ -18,8 +18,10 @@ static int files_identical(const char *path_a, const char *path_b) {
     int same = a && b;
     while (same) {
         int ca, cb;
-        while ((ca = fgetc(a)) == '\r') {}
-        while ((cb = fgetc(b)) == '\r') {}
+        while ((ca = fgetc(a)) == '\r') {
+        }
+        while ((cb = fgetc(b)) == '\r') {
+        }
         if (ca != cb)
             same = 0;
         else if (ca == EOF)
@@ -263,6 +265,58 @@ int main(void) {
     assert(cfg.text_auto_probe == 0);
     assert(remove("text_auto_probe_config_test.cfg") == 0);
 
+    /* printer: 既定は未指定。設定の file: は設定のディレクトリ基準、CLI が優先される。 */
+    {
+        char *none_argv[] = {"x68000", "-no-config"};
+        assert(load_config(2, none_argv, &cfg, &opt) == 0);
+        assert(cfg.printer[0] == '\0');
+        FILE *printer_file = fopen("printer_config_test.cfg", "w");
+        assert(printer_file != NULL);
+        fputs("printer = tcp:localhost:9100\n", printer_file);
+        fclose(printer_file);
+        char *cfg_argv[] = {"x68000", "-config", "printer_config_test.cfg"};
+        assert(load_config(3, cfg_argv, &cfg, &opt) == 0);
+        assert(strcmp(cfg.printer, "tcp:localhost:9100") == 0);
+        char *cli_argv[] = {"x68000", "-config", "printer_config_test.cfg", "-printer",
+                            "file:out.prn"};
+        assert(load_config(5, cli_argv, &cfg, &opt) == 0);
+        assert(strcmp(cfg.printer, "file:out.prn") == 0);
+        printer_file = fopen("printer_config_test.cfg", "w");
+        assert(printer_file != NULL);
+        fputs("printer = file:", printer_file);
+        for (int i = 0; i < 1100; i++)
+            fputc('a', printer_file);
+        fputc('\n', printer_file);
+        fclose(printer_file);
+        assert(load_config(3, cfg_argv, &cfg, &opt) != 0);
+        /* 長いコメントの後半は、設定として読まない。 */
+        printer_file = fopen("printer_config_test.cfg", "w");
+        assert(printer_file != NULL);
+        fputc('#', printer_file);
+        for (int i = 0; i < 1022; i++)
+            fputc('x', printer_file);
+        fputs("printer = file:unexpected.prn\n", printer_file);
+        fclose(printer_file);
+        assert(load_config(3, cfg_argv, &cfg, &opt) == 0);
+        assert(cfg.printer[0] == '\0');
+        /* NUL を含む行があっても、次の行は読む。 */
+        printer_file = fopen("printer_config_test.cfg", "wb");
+        assert(printer_file != NULL);
+        static const char with_nul[] = "# note\0x\nprinter = file:next.prn\n";
+        fwrite(with_nul, 1, sizeof(with_nul) - 1, printer_file);
+        fclose(printer_file);
+        assert(load_config(3, cfg_argv, &cfg, &opt) == 0);
+        assert(strstr(cfg.printer, "next.prn") != NULL);
+        remove("printer_config_test.cfg");
+        char *missing_argv[] = {"x68000", "-no-config", "-printer"};
+        assert(load_config(3, missing_argv, &cfg, &opt) != 0);
+        static char long_spec[2048];
+        memset(long_spec, 'a', sizeof(long_spec) - 1);
+        memcpy(long_spec, "file:", 5);
+        char *long_argv[] = {"x68000", "-no-config", "-printer", long_spec};
+        assert(load_config(4, long_argv, &cfg, &opt) != 0);
+    }
+
     /* turbo_boot: 既定は無効。.cfg と CLI で指定でき、CLI が .cfg より優先される。 */
     char *turbo_boot_default_argv[] = {"x68000", "-no-config"};
     assert(load_config(2, turbo_boot_default_argv, &cfg, &opt) == 0);
@@ -285,7 +339,9 @@ int main(void) {
 
     FILE *keyboard_file = fopen("keyboard_config_test.cfg", "w");
     assert(keyboard_file);
-    fputs("xf1_hotkey = ctrl+f1\nkigou = ctrl+f6\nmouse_capture_hotkey = ctrl+f12\nprofile = pc_us_keypad\n", keyboard_file);
+    fputs("xf1_hotkey = ctrl+f1\nkigou = ctrl+f6\nmouse_capture_hotkey = ctrl+f12\nprofile = "
+          "pc_us_keypad\n",
+          keyboard_file);
     fclose(keyboard_file);
     x68k_keyboard_config_t keyboard_cfg;
     x68k_keyboard_config_load("keyboard_config_test.cfg", "jis", &keyboard_cfg);

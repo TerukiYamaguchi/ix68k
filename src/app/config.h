@@ -55,6 +55,7 @@ typedef struct {
     int render_load_us;
     int frame_load_us;
     int run_for_sec;
+    char printer[1024]; /* プリンタの出力先: file:PATH | tcp:HOST:PORT。空=未接続 */
 } x68k_config_t;
 
 /* main.c が所有する実行時フラグのうち、CLI で設定するもの。 */
@@ -86,6 +87,7 @@ typedef enum {
     X68K_CONFIG_ERROR_RAM_INIT,
     X68K_CONFIG_ERROR_RAM_SEED,
     X68K_CONFIG_ERROR_RAM_SEED_MODE, /* random 以外でシードを指定した */
+    X68K_CONFIG_ERROR_PRINTER,       /* -printer の引数がない・長すぎる */
 } x68k_config_error_code_t;
 
 typedef struct {

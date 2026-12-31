@@ -37,6 +37,22 @@ static void ioi_fdd_rise(x68k_bus_t *b) {
     }
 }
 
+/* プリンタの READY を IOI の信号へ反映する。READY が落ちても、
+ * 保留中の割り込み要求は取り消さない（XEiJ ioiPrnFall 準拠）。 */
+static void ioi_prn_fall(x68k_bus_t *b) {
+    b->ioi_signal &= ~IOI_PRN_SIGNAL;
+}
+
+static void ioi_prn_update(x68k_bus_t *b) {
+    if (!printer_ready(&b->printer)) {
+        ioi_prn_fall(b);
+    } else if (!(b->ioi_signal & IOI_PRN_SIGNAL)) {
+        b->ioi_signal |= IOI_PRN_SIGNAL;
+        if (b->ioi_enable & IOI_PRN_REQUEST)
+            b->ioi_request |= IOI_PRN_REQUEST;
+    }
+}
+
 /* ディスクを排出し、抜去割り込みを発生させる（実機の $E94005 イジェクト書き込み・
  * IOCS _B_EJECT・MCP EJECT_DISK いずれからもここを通す）。
  * 『Inside X68000』: 「ディスクの抜き挿しが行われると割り込みが発生する」 */
@@ -752,6 +768,13 @@ static inline void write8(x68k_bus_t *b, uint32_t addr, uint8_t val) {
         b->crtc_regs[addr - CRTC_BASE] = val;
         if (addr == SYSPORT6_ADDR)
             sysport6_poweroff_write(b, val);
+        /* プリンタポート。ストローブで受け取ると READY は一旦 0 になる。 */
+        if (addr == PRN_DATA_ADDR)
+            b->printer.data = val;
+        if (addr == PRN_STROBE_ADDR && printer_write_strobe(&b->printer, val)) {
+            ioi_prn_fall(b);
+            ioi_prn_update(b);
+        }
         /* システムポート#5 ($E8E009, X68030): ROM/DRAM ウェイト設定。
          *bit7-4=ROM wait、bit3-0=DRAM wait、いずれも
          * 設定値+2ウェイト。DRAMの$0はスタティックカラム動作。 */
@@ -912,6 +935,10 @@ static inline void write8(x68k_bus_t *b, uint32_t addr, uint8_t val) {
                     b->ioi_request &= ~IOI_FDD_REQUEST;
                 else if ((raised & IOI_FDD_REQUEST) && (b->ioi_signal & IOI_FDD_SIGNAL))
                     b->ioi_request |= IOI_FDD_REQUEST;
+                if (falled & IOI_PRN_REQUEST)
+                    b->ioi_request &= ~IOI_PRN_REQUEST;
+                else if ((raised & IOI_PRN_REQUEST) && (b->ioi_signal & IOI_PRN_SIGNAL))
+                    b->ioi_request |= IOI_PRN_REQUEST;
                 return;
             }
             if (off == 0x0003u) {
@@ -1807,6 +1834,7 @@ x68k_bus_t *x68k_bus_create(void) {
     b->pmap =
         calloc(1, sizeof(*b->pmap)); /* 失敗しても表なし（全アクセスがコールバック）で動く */
     x68k_bus_page_map_refresh(b);
+    printer_reset(&b->printer);
     return b;
 }
 
@@ -2143,6 +2171,28 @@ int x68k_bus_fdc_take_ejected_flag(x68k_bus_t *bus, int drive) {
 
 int x68k_bus_fdc_pending_irq(const x68k_bus_t *bus) {
     return bus->fdc.irq;
+}
+
+void x68k_bus_printer_attach(x68k_bus_t *bus) {
+    bus->printer.attached = 1;
+}
+
+void x68k_bus_printer_set_usable(x68k_bus_t *bus, int usable) {
+    bus->printer.usable = usable != 0;
+    ioi_prn_update(bus);
+}
+
+int x68k_bus_printer_peek(const x68k_bus_t *bus, uint8_t *out, int max) {
+    return printer_peek(&bus->printer, out, max);
+}
+
+void x68k_bus_printer_consume(x68k_bus_t *bus, int n) {
+    printer_consume(&bus->printer, n);
+    ioi_prn_update(bus);
+}
+
+int x68k_bus_printer_pending(const x68k_bus_t *bus) {
+    return (int)bus->printer.count;
 }
 
 int x68k_bus_ioi_pending_irq(const x68k_bus_t *bus) {
@@ -2649,6 +2699,11 @@ static uint8_t bus_iack(void *ctx, int level) {
             b->ioi_request &= ~IOI_FDD_REQUEST;
             return (uint8_t)(b->ioi_vector | IOI_FDD_VECTOR);
         }
+        if (b->ioi_request & IOI_PRN_REQUEST) {
+            b->ioi_in_service = IOI_PRN_REQUEST;
+            b->ioi_request &= ~IOI_PRN_REQUEST;
+            return (uint8_t)(b->ioi_vector | IOI_PRN_VECTOR);
+        }
         return iack_spurious(b);
     }
     if (level == 3) {
@@ -2725,8 +2780,9 @@ static void bus_reset_peripheral(void *ctx) {
     x68k_bus_apply_wait_port(b, 0x00u);
     /* システムポート#6 の途中ステートはクリアする。電源断要求は取り消さない。 */
     b->poweroff_seq = SYSPORT6_POWEROFF_SEQ0;
-    /* RESET 命令実行後、IOI はプリンタ信号のみアサート (XEiJ ioiReset 準拠) */
-    b->ioi_signal = IOI_PRN_SIGNAL;
+    /* RESET 命令実行後、IOI はプリンタの READY だけを反映する (XEiJ ioiReset 準拠) */
+    printer_reset(&b->printer);
+    b->ioi_signal = printer_ready(&b->printer) ? IOI_PRN_SIGNAL : 0;
     b->ioi_enable = 0;
     b->ioi_request = 0;
     b->ioi_in_service = 0;

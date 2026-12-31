@@ -31,6 +31,11 @@ cpu_clock = 10
 # 起動オプション -turbo-boot でも指定できる（起動オプションが優先）。
 # turbo_boot = false
 
+# ---- プリンタ ----
+# 出力先: file:パス（追記）| tcp:ホスト:ポート。指定しなければ未接続。
+# 起動オプション -printer でも指定できる（起動オプションが優先）。
+# printer = file:printer.prn
+
 # ---- フロッピーディスク（fd0〜fd3）----
 # fd0 = disk/HUMAN302.XDF
 # fd1 = disk/DATA.XDF

@@ -7,6 +7,7 @@
 #include "app/keyboard_config.h"
 #include "app/rom_check.h"
 #include "app/checkpoint.h"
+#include "app/printer_sink.h"
 #include "app/frame_timing.h"
 #include "x68k_version.h"
 #include "mc68000/cpu.h"
@@ -291,6 +292,16 @@ static void pgo_sigterm_handler(int sig) {
 }
 #endif
 
+static int printer_source_peek(void *ctx, uint8_t *out, int max) {
+    return x68k_bus_printer_peek(ctx, out, max);
+}
+static void printer_source_consume(void *ctx, int n) {
+    x68k_bus_printer_consume(ctx, n);
+}
+static int printer_source_pending(void *ctx) {
+    return x68k_bus_printer_pending(ctx);
+}
+
 int main(int argc, char *argv[]) {
 #ifdef X68K_PGO_GENERATE
     signal(SIGTERM, pgo_sigterm_handler);
@@ -562,6 +573,25 @@ int main(int argc, char *argv[]) {
     pal_mouse_set_capture_callbacks(scc_mouse_relative_cb, scc_mouse_capture_cb);
     x68k_bus_scc_serial_set_carrier(bus, pal_serial_available()); /* DCD 相当 */
 
+    /* プリンタの出力先。指定がなければ未接続（READY=0）のまま。 */
+    const printer_source_t printer_source = {.peek = printer_source_peek,
+                                             .consume = printer_source_consume,
+                                             .pending = printer_source_pending,
+                                             .ctx = bus};
+    if (cfg.printer[0]) {
+        char err[1200];
+        if (printer_sink_open(cfg.printer, err, sizeof(err))) {
+            pal_show_error("ix68k", err);
+            x68k_bus_destroy(bus);
+            pal_quit();
+            return 1;
+        }
+        x68k_bus_printer_attach(bus);
+        const int usable = printer_sink_pump(&printer_source);
+        x68k_bus_printer_set_usable(bus, usable > 0);
+        pal_log("Printer: %s\n", cfg.printer);
+    }
+
     if (cfg.rom_path[0]) {
         if (x68k_bus_load_iocs_rom(bus, cfg.rom_path) < 0) {
             pal_show_error("ix68k", "IPLROM の読み込みに失敗しました。");
@@ -675,6 +705,7 @@ int main(int argc, char *argv[]) {
     }
     s_app.cpu = cpu;
     checkpoint_init(&(checkpoint_env_t){.serial_active = pal_serial_available,
+                                        .printer_active = printer_sink_active,
                                         .auto_input_pending = checkpoint_auto_input_pending,
                                         .fd0_override_active = app_force_fd0_boot_active,
                                         .host_cleanup = checkpoint_host_cleanup});
@@ -922,6 +953,13 @@ int main(int argc, char *argv[]) {
             int to_send = x68k_bus_scc_send_a_dequeue(bus, serial_tx, (int)sizeof(serial_tx));
             if (to_send > 0)
                 pal_serial_write(serial_tx, to_send);
+        }
+
+        /* プリンタ出力をホストへ渡し、出力先の状態を READY へ反映する。 */
+        if (printer_sink_active()) {
+            const int usable = printer_sink_pump(&printer_source);
+            if (usable >= 0)
+                x68k_bus_printer_set_usable(bus, usable);
         }
 
         /* CPU 実行と MFP タイマを MFP_TICK_CYCLES 単位で交互に進める。
@@ -1319,6 +1357,7 @@ int main(int argc, char *argv[]) {
         app_runtime_set_render_enabled(render_next);
     }
 
+    printer_sink_close(&printer_source);
     mc68k_destroy(cpu);
     mcp_cleanup();
     audio_frame_buffers_destroy(&s_app.audio_buffers);

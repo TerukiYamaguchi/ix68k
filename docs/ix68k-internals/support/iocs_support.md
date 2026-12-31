@@ -111,12 +111,12 @@ IOCS ハンドラ実装に基づきます。Data Crystal が定義する全 IOCS
 | 0x37 | (未公開) | ESC[>系拡張処理アドレス設定 | 🔄 | ROM 委譲（テキスト出力コールバック） |  |
 | 0x38 | _SETFNTADR | 外字フォントアドレス設定 | 🔄 | ROM 委譲 |  |
 | 0x39 | (未公開) | BEEP 音用 PCM のデータ設定 | 🔄 | ROM 委譲（旧設定アドレスを返す） |  |
-| 0x3A | (未公開) | プリンタパラメータ設定 | 🔧 | D0=0x7F（実装ではジョイ未接続応答に流用） |  |
+| 0x3A | (未公開) | プリンタパラメータ設定 | 🔄 | ROM 委譲（制御コード表 98 バイトを `$A16` へ写す） |  |
 | 0x3B | _JOYGET | ジョイスティック入力 | 🔄 | ROM 委譲。PPIポートA/B($E9A001/$E9A003)実装済みにつきROMドライバ経由で実動作 |  |
-| 0x3C | _INIT_PRN | プリンタ初期化 | 🔧 | D0=0（未接続） |  |
-| 0x3D | _SNSPRN | プリンタに出力可能か検査 | ❌ | ROM 委譲（自前ハンドラ無し） |  |
-| 0x3E | _OUTLPT | プリンタ直接出力 | ❌ | ROM 委譲（自前ハンドラ無し） |  |
-| 0x3F | _OUTPRN | プリンタ出力 | ❌ | ROM 委譲（自前ハンドラ無し） |  |
+| 0x3C | _INIT_PRN | プリンタ初期化 | 🔄 | ROM 委譲（ワークを初期化し、READY を返す） |  |
+| 0x3D | _SNSPRN | プリンタに出力可能か検査 | 🔄 | ROM 委譲（[プリンタポート](../design/printer_design.md)） |  |
+| 0x3E | _OUTLPT | プリンタ直接出力 | 🔄 | ROM 委譲（[プリンタポート](../design/printer_design.md)） |  |
+| 0x3F | _OUTPRN | プリンタ出力 | 🔄 | ROM 委譲（[プリンタポート](../design/printer_design.md)） |  |
 
 常駐ドライバがIOCS `_FNTADR`($16)経由でANKフォントを実行時に差し替えると、
 `read_bitmap_text`/`run_command`が前提とするROM固定オフセットのCGROM参照と
@@ -395,3 +395,4 @@ ROM委譲ハンドラがこのマーカーを検出して以後の照合基準�
 | 2026-09-04 | FDDライトプロテクト(WP)を実装。`_B_DRVSNS`(0x44)はROMがST3を合成しないため`fdc.c`の`case 0x04`が返すbit6(WP)がそのままD0 bit30に現れます。`_B_WRITE`(0x45、`_B_WRITED`(0x49)含む)はROM委譲済みの経路がライトプロテクト中D0 bit17(ST1 NW)を受け取る。`_B_FORMAT`(0x4D)はIOCS層バイパスのため独自にWP判定を追加し、判定順を`N>=4事前拒否→NR→WP→本実装の対応ジオメトリ範囲→format_track`にした（XEiJ/実ROM同様のNR→WP→geometry順）。WP状態はドライブ単位フラグ(`fdc_t.write_protect[4]`)で、挿入時にホストのXDFファイルの書き込み権限(`access(W_OK)`)から自動判定・非永続化（DDAMと同パターン）。トグルAPI(`x68k_bus_fdc_set_write_protect()`)はホストのファイルパーミッション(owner writeビットのみ)を実際に変更し、同一ファイルを複数ドライブへ挿入している場合は挿入中の全ドライブを再判定する（対象ドライブのみの再判定だとWP迂回可能だった）。GUI(`disk_window.c`)にWP表示・トグルボタン、MCP `disk`ツールに`protect`/`unprotect`アクションと`DISK STATUS`への`FD<n>.WP=`行を追加。詳細は`docs/ix68k-internals/design/fdc_design.md`、`docs/ix68k-internals/support/fdc_support.md`「FDDライトプロテクト」節参照。`tests/fdc_wp_test.c`(T1-T11)新規、`tests/fdc_eject_test.c`にT20-T30追加。レビューで見つかった2件（複数ドライブ再判定漏れ、パーミッション往復での権限破壊）についてネガティブコントロールで実際にテストが落ちることを確認済み。`cmake --build build`警告ゼロ、`ctest`45/45 PASS |
 | 2026-09-04 | `_B_DRVCHK`(0x4E) mode=1 と `_B_EJECT`(0x4F) をROM委譲に変更。旧実装はいずれもCスタブによる無害化（実排出なし）でした。ROM逆アセンブル(IPLROMXV)実測で判明した事実: (1) `_B_EJECT`($FF9280)は自前実装を持たず`_B_DRVCHK`のディスパッチャ($FF9148)を`mode=7→3→1`の順に呼ぶだけの薄いラッパー。(2) 実際に`$E94005`へ書き込むmode=1本体($FF9256)は`btst.l #$06,(a1)`でROM自身のRAMシャドウ(`$09E2+drv`)を見てブロックします。このシャドウはmode=2/6(bit4/bit5)で立ち`and.b #$30,d0`のOR合成でbit6に反映される（ジャンプテーブル`$FF91F2`を`xxd`で実測し8エントリの飛び先を確定）。旧記載の「`_B_EJECT`は排出禁止時にも排出できる」というレビュー時の想定は、このROM内蔵ロック機構を見落としており誤りだったと判明（**なお`$E94005`のハードウェアEJECT MASK bit6=物理イジェクトボタン無効化は本ROMロックとは無関係の別概念であり、こちらをレジスタ書き込み経路に適用しない既存設計は変更していない**）。旧`iocs_support.md`2026-09-03朝のエントリにあった「XEiJの安全性はEJECT MASKを全排出経路で一律にチェックする実ハードウェア保護のみで担保」という分析はROM実測前の推測であり、今回の実測で更新しました。実装: `case 0x4F`を`0x49`/`0x4C`と同型のpre-handlerへ変更（非FDD PDA・未搭載ドライブはD0=-1、FDD PDAは`return 0`で委譲）、`case 0x4E`の`mode=1`専用スタブを削除し`default: return 0;`へ合流。ビジネスロジック変更は無いため新規ctestケースは追加せず（既存45/45 PASS、回帰なし）。**MCP検証**: `tools-x68k/asmtest/ejlock_test.s`でFD1(B:, PDA=$91)を対象に mode=2(ロックON)→mode=1(イジェクト試行)→mode=8(排出検査)→mode=3(ロックOFF)→mode=1(再試行)→mode=8 を実行し、ロック中はmode=8が`1`(未排出)のまま、ロック解除後は`-1`(実際に排出)に変わることを確認（MCP `disk(action="status")`でもFD1が実際に空になったことを確認）。`tools-x68k/asmtest/eject_test.s`で`_B_EJECT`(0x4F)本体もPDA=$91で実排出(D0=0→mode8=-1→disk status空)、PDA=$80(SASI未接続)とPDA=$93(未搭載ドライブ)でD0=-1のスタブ応答を確認。いずれもハングなし |
 | 2026-10-27 | `_ROMVER`($8F) を固定値の自前実装から ROM 委譲に変更。実 ROM の版数を返すため、版数を検査する 060turbo.sys 等が ROM を識別できます。Human68k の ROMDB 処理や 9SCDRV も実 ROM の版数で分岐するようになる |
+| 2027-01-01 | プリンタポートの実装に合わせ、0x3A・_INIT_PRN を ROM 委譲に変更 |

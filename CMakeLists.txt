@@ -259,6 +259,7 @@ add_executable(ix68k
     src/app/rom_check.c
     src/app/runtime.c
     src/app/checkpoint.c
+    src/app/printer_sink.c
     src/ui/disk_window.c
     src/ui/keyboard_window.c
     src/mcp/server.c
@@ -294,7 +295,7 @@ add_executable(ix68k
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     src/render/gvram_renderer.c
     src/render/tvram_renderer.c
     src/render/sprite_renderer.c
@@ -409,6 +410,10 @@ if(X68K_PGO_DEFINITIONS)
     target_compile_definitions(ix68k PRIVATE ${X68K_PGO_DEFINITIONS})
 endif()
 target_link_libraries(ix68k PRIVATE mc68000 ${PLATFORM_LIBS} ${ICONV_LIBRARY})
+if(NOT WIN32)
+    find_package(Threads REQUIRED)
+    target_link_libraries(ix68k PRIVATE Threads::Threads)
+endif()
 if(WIN32)
     # src/mcp/server.c のWinsock化（AF_UNIX/afunix.h、AF_INET TCP）向け
     target_link_libraries(ix68k PRIVATE ws2_32)
@@ -752,7 +757,7 @@ add_test(NAME ym2151_tables_test COMMAND ym2151_tables_test)
 # SCC(Z8530)の単体テスト（RR3・割り込み要求・マウスの移動量）。バス/CPU非依存。
 add_executable(scc_test
     tests/scc_test.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
 )
 target_include_directories(scc_test PRIVATE src include)
 add_test(NAME scc_test COMMAND scc_test)
@@ -800,7 +805,7 @@ add_executable(mfp_fmirq_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_fmirq_test PRIVATE src include)
@@ -829,7 +834,7 @@ add_executable(mfp_isr_eoi_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_isr_eoi_test PRIVATE src include)
@@ -858,7 +863,7 @@ add_executable(mfp_spurious_iack_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_spurious_iack_test PRIVATE src include)
@@ -887,7 +892,7 @@ add_executable(mfp_usart_tx_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_usart_tx_test PRIVATE src include)
@@ -916,7 +921,7 @@ add_executable(mfp_timerb_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_timerb_test PRIVATE src include)
@@ -944,7 +949,7 @@ add_executable(mfp_timer_sync_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_timer_sync_test PRIVATE src include)
@@ -973,7 +978,7 @@ add_executable(mfp_gpip_raster_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mfp_gpip_raster_test PRIVATE src include)
@@ -1001,7 +1006,7 @@ add_executable(crtc_raster_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(crtc_raster_test PRIVATE src include)
@@ -1030,7 +1035,7 @@ add_executable(crtc_rapid_clear_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(crtc_rapid_clear_test PRIVATE src include)
@@ -1060,7 +1065,7 @@ add_executable(wait_profile_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(wait_profile_test PRIVATE src include)
@@ -1089,7 +1094,7 @@ add_executable(rtc_rp5c15_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(rtc_rp5c15_test PRIVATE src include)
@@ -1120,7 +1125,7 @@ add_executable(guest_clock_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(guest_clock_test PRIVATE src include)
@@ -1150,7 +1155,7 @@ add_executable(bus_snapshot_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(bus_snapshot_test PRIVATE src include)
@@ -1180,7 +1185,7 @@ add_executable(page_map_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(page_map_test PRIVATE src include)
@@ -1210,12 +1215,33 @@ add_executable(page_map_equiv_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(page_map_equiv_test PRIVATE src include)
 target_link_libraries(page_map_equiv_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME page_map_equiv_test COMMAND page_map_equiv_test)
+
+add_executable(printer_port_test
+    tests/printer_port_test.c
+    src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/sram.c
+    src/peripheral/fdc.c src/peripheral/mfp.c src/peripheral/dmac.c src/peripheral/adpcm_codec.c
+    src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c src/peripheral/crtc.c
+    src/peripheral/rtc.c src/peripheral/sprite.c
+    src/peripheral/hostdrv_remote.c src/peripheral/sjis.c src/peripheral/hostfile.c
+    src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c src/peripheral/printer.c ${WIN_COMPAT_SRC}
+)
+target_include_directories(printer_port_test PRIVATE src include)
+target_link_libraries(printer_port_test PRIVATE mc68000 ${ICONV_LIBRARY})
+add_test(NAME printer_port_test COMMAND printer_port_test)
+
+if(NOT WIN32)
+    add_executable(printer_sink_test tests/printer_sink_test.c src/app/printer_sink.c)
+    target_include_directories(printer_sink_test PRIVATE src)
+    target_link_libraries(printer_sink_test PRIVATE Threads::Threads)
+    add_test(NAME printer_sink_test COMMAND printer_sink_test)
+    set_tests_properties(printer_sink_test PROPERTIES TIMEOUT 60)
+endif()
 
 add_executable(checkpoint_test
     tests/checkpoint_test.c
@@ -1225,7 +1251,7 @@ add_executable(checkpoint_test
     src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c src/peripheral/crtc.c
     src/peripheral/rtc.c src/peripheral/sha256.c src/peripheral/media_fp.c src/peripheral/sprite.c
     src/peripheral/hostdrv_remote.c src/peripheral/sjis.c src/peripheral/hostfile.c
-    src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC}
+    src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c src/peripheral/printer.c ${WIN_COMPAT_SRC}
 )
 target_include_directories(checkpoint_test PRIVATE src include)
 target_link_libraries(checkpoint_test PRIVATE mc68000 ${ICONV_LIBRARY})
@@ -1253,7 +1279,7 @@ add_executable(sysport_poweroff_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(sysport_poweroff_test PRIVATE src include)
@@ -1282,7 +1308,7 @@ add_executable(crtc_raster_copy_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(crtc_raster_copy_test PRIVATE src include)
@@ -1311,7 +1337,7 @@ add_executable(putmes_overlay_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(putmes_overlay_test PRIVATE src include)
@@ -1340,7 +1366,7 @@ add_executable(ank_font_override_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(ank_font_override_test PRIVATE src include)
@@ -1368,7 +1394,7 @@ add_executable(cgrom_upper_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(cgrom_upper_test PRIVATE src include)
@@ -1407,7 +1433,7 @@ add_executable(expansion_mmio_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(expansion_mmio_test PRIVATE src include)
@@ -1435,7 +1461,7 @@ add_executable(fpu_cir_window_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(fpu_cir_window_test PRIVATE src include)
@@ -1463,7 +1489,7 @@ add_executable(sprite_undecoded_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(sprite_undecoded_test PRIVATE src include)
@@ -1474,7 +1500,7 @@ add_executable(local_memory_test tests/local_memory_test.c
     src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
     src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
     src/peripheral/crtc.c src/peripheral/rtc.c src/peripheral/sprite.c src/peripheral/hostdrv_remote.c src/peripheral/sjis.c
-    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC})
+    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c src/peripheral/printer.c ${WIN_COMPAT_SRC})
 target_include_directories(local_memory_test PRIVATE src include)
 target_link_libraries(local_memory_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME local_memory_test COMMAND local_memory_test)
@@ -1484,7 +1510,7 @@ add_executable(turbo_reg_test tests/turbo_reg_test.c
     src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/snapshot.c src/peripheral/sha256.c src/peripheral/media_fp.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
     src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
     src/peripheral/crtc.c src/peripheral/rtc.c src/peripheral/sprite.c src/peripheral/hostdrv_remote.c src/peripheral/sjis.c
-    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC})
+    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c src/peripheral/printer.c ${WIN_COMPAT_SRC})
 target_include_directories(turbo_reg_test PRIVATE src include)
 target_link_libraries(turbo_reg_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME turbo_reg_test COMMAND turbo_reg_test)
@@ -1495,7 +1521,7 @@ add_executable(turbo_reset_test tests/turbo_reset_test.c
     src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/snapshot.c src/peripheral/sha256.c src/peripheral/media_fp.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
     src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
     src/peripheral/crtc.c src/peripheral/rtc.c src/peripheral/sprite.c src/peripheral/hostdrv_remote.c src/peripheral/sjis.c
-    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC})
+    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c src/peripheral/printer.c ${WIN_COMPAT_SRC})
 target_include_directories(turbo_reset_test PRIVATE src include)
 target_link_libraries(turbo_reset_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME turbo_reset_test COMMAND turbo_reset_test)
@@ -1505,7 +1531,7 @@ add_executable(super_protect_test tests/super_protect_test.c
     src/bus/x68k_bus.c src/bus/fpu_cir.c src/bus/snapshot.c src/peripheral/sha256.c src/peripheral/media_fp.c src/bus/sram.c src/peripheral/fdc.c src/peripheral/mfp.c
     src/peripheral/dmac.c src/peripheral/adpcm_codec.c src/peripheral/adpcm.c src/peripheral/opm.c src/audio/ym2151.c
     src/peripheral/crtc.c src/peripheral/rtc.c src/peripheral/sprite.c src/peripheral/hostdrv_remote.c src/peripheral/sjis.c
-    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c ${WIN_COMPAT_SRC})
+    src/peripheral/hostfile.c src/peripheral/scsi.c src/peripheral/sasi.c src/peripheral/scc.c src/peripheral/printer.c ${WIN_COMPAT_SRC})
 target_include_directories(super_protect_test PRIVATE src include)
 target_link_libraries(super_protect_test PRIVATE mc68000 ${ICONV_LIBRARY})
 add_test(NAME super_protect_test COMMAND super_protect_test)
@@ -1531,7 +1557,7 @@ add_executable(fpu_cir_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(fpu_cir_test PRIVATE src include)
@@ -1559,7 +1585,7 @@ add_executable(fpu_cir_float3_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(fpu_cir_float3_test PRIVATE src include)
@@ -1613,7 +1639,7 @@ add_executable(debugger_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(debugger_test PRIVATE src include)
@@ -1656,7 +1682,7 @@ add_executable(mcp_commands_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(mcp_commands_test PRIVATE src include)
@@ -1716,7 +1742,7 @@ if(NOT WIN32)
         src/peripheral/hostfile.c
         src/peripheral/scsi.c
         src/peripheral/sasi.c
-        src/peripheral/scc.c
+        src/peripheral/scc.c src/peripheral/printer.c
     )
     target_include_directories(mcp_server_pipeline_test PRIVATE src include)
     target_link_libraries(mcp_server_pipeline_test PRIVATE mc68000 ${ICONV_LIBRARY} Threads::Threads)
@@ -1760,7 +1786,7 @@ add_executable(raster_sync_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     src/render/sprite_renderer.c
     ${WIN_COMPAT_SRC}
 )
@@ -1790,7 +1816,7 @@ add_executable(adpcm_dma_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(adpcm_dma_test PRIVATE src include)
@@ -1819,7 +1845,7 @@ add_executable(dmac_reset_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(dmac_reset_test PRIVATE src include)
@@ -1847,7 +1873,7 @@ add_executable(dmac_ch2_timing_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(dmac_ch2_timing_test PRIVATE src include)
@@ -1876,7 +1902,7 @@ add_executable(dmac_iack_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(dmac_iack_test PRIVATE src include)
@@ -1905,7 +1931,7 @@ add_executable(fdc_reset_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(fdc_reset_test PRIVATE src include)
@@ -1933,7 +1959,7 @@ add_executable(fdc_eject_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(fdc_eject_test PRIVATE src include)
@@ -1961,7 +1987,7 @@ add_executable(fdc_status_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(fdc_status_test PRIVATE src include)
@@ -1989,7 +2015,7 @@ add_executable(joystick_ppi_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(joystick_ppi_test PRIVATE src include)
@@ -2017,7 +2043,7 @@ add_executable(scsi_status_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(scsi_status_test PRIVATE src include)
@@ -2045,7 +2071,7 @@ add_executable(scsi_cdrom_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(scsi_cdrom_test PRIVATE src include)
@@ -2073,7 +2099,7 @@ add_executable(scsi_wp_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(scsi_wp_test PRIVATE src include)
@@ -2101,7 +2127,7 @@ add_executable(scsi_hds_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(scsi_hds_test PRIVATE src include)
@@ -2129,7 +2155,7 @@ add_executable(scsi_dreg_cdb_test
     src/peripheral/hostfile.c
     src/peripheral/scsi.c
     src/peripheral/sasi.c
-    src/peripheral/scc.c
+    src/peripheral/scc.c src/peripheral/printer.c
     ${WIN_COMPAT_SRC}
 )
 target_include_directories(scsi_dreg_cdb_test PRIVATE src include)

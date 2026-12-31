@@ -22,6 +22,7 @@ typedef enum {
 } checkpoint_slot_state_t;
 typedef struct {
     int (*serial_active)(void);
+    int (*printer_active)(void);
     int (*auto_input_pending)(void);
     int (*fd0_override_active)(void);
     void (*host_cleanup)(void);

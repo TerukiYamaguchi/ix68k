@@ -8,9 +8,14 @@
 
 x68k_app_t s_app;
 static int s_paused = 1;
-int dbg_is_paused(void) { return s_paused; }
-void dbg_wp_rearm_all(void) {}
-void dbg_enter_snapshot_stop(void) { s_paused = 1; }
+int dbg_is_paused(void) {
+    return s_paused;
+}
+void dbg_wp_rearm_all(void) {
+}
+void dbg_enter_snapshot_stop(void) {
+    s_paused = 1;
+}
 
 /* iocs.c の代わり。保存と復元で DOS コールの発行履歴が受け渡されることを確かめる。 */
 static uint32_t s_history;
@@ -19,6 +24,10 @@ uint32_t iocs_key_wait_history(void) {
 }
 void iocs_key_wait_set_history(uint32_t history) {
     s_history = history;
+}
+
+static int printer_active(void) {
+    return 1;
 }
 
 int main(void) {
@@ -52,6 +61,12 @@ int main(void) {
     s_app.audio_buffers.fifo_frames = 1;
     assert(checkpoint_load(bus) != CHECKPOINT_OK);
     assert(s_history == 9);
+    /* プリンタの出力先を指定している間は、保存も復元も拒否する */
+    s_app.audio_buffers.fifo_frames = 4;
+    checkpoint_init(&(checkpoint_env_t){.printer_active = printer_active});
+    assert(checkpoint_save(bus) == CHECKPOINT_EXTERNAL_RESOURCE);
+    assert(checkpoint_load(bus) == CHECKPOINT_EXTERNAL_RESOURCE);
+    checkpoint_init(NULL);
     free(s_app.audio_buffers.adpcm_fifo);
     mc68k_destroy(s_app.cpu);
     x68k_bus_destroy(bus);

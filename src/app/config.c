@@ -182,6 +182,26 @@ static void set_path(char *dst, size_t dstsz, const char *val) {
     strncpy(dst, strcmp(val, "none") == 0 ? "" : val, dstsz - 1);
 }
 
+/* 1 行を読む。入りきらない分は読み捨てる（残りを次の行として読むと、長いコメントの途中が
+ * 設定になる）。値の途中で切れた場合は truncated を立てる。行がなければ 0。 */
+static int read_config_line(FILE *f, char *line, size_t size, int *truncated) {
+    size_t len = 0;
+    int c, overflow = 0, comment = 0;
+    while ((c = fgetc(f)) != EOF) {
+        if (len + 1 < size) {
+            line[len++] = (char)c;
+            comment |= c == '#';
+        } else if (c != '\n') {
+            overflow = 1;
+        }
+        if (c == '\n')
+            break;
+    }
+    line[len] = '\0';
+    *truncated = overflow && !comment; /* コメント内で切れた分は値に影響しない */
+    return len > 0;
+}
+
 static int config_load_file(const char *path, x68k_config_t *cfg, x68k_config_error_t *error) {
     FILE *f = fopen(path, "r");
     if (!f) {
@@ -192,7 +212,8 @@ static int config_load_file(const char *path, x68k_config_t *cfg, x68k_config_er
     }
     char line[1024];
     int ram_mode_set = 0, ram_seed_set = 0;
-    while (fgets(line, sizeof(line), f)) {
+    int truncated = 0;
+    while (read_config_line(f, line, sizeof(line), &truncated)) {
         char *p = line;
         while (*p == ' ' || *p == '\t')
             p++;
@@ -232,7 +253,13 @@ static int config_load_file(const char *path, x68k_config_t *cfg, x68k_config_er
             cfg->external_fdd = parse_bool(val);
         else if (strcmp(key, "hostdrv_dir") == 0)
             strncpy(cfg->hostdrv_dir, val, sizeof(cfg->hostdrv_dir) - 1);
-        else if (strcmp(key, "keyboard_layout") == 0)
+        else if (strcmp(key, "printer") == 0) {
+            /* 途中で切れた値を使うと、別のファイルへ追記し得る。 */
+            if (truncated)
+                set_error(error, X68K_CONFIG_ERROR_PRINTER, key, val);
+            else
+                set_path(cfg->printer, sizeof(cfg->printer), val);
+        } else if (strcmp(key, "keyboard_layout") == 0)
             strncpy(cfg->keyboard_layout, val, sizeof(cfg->keyboard_layout) - 1);
         else if (strcmp(key, "resample_mode") == 0)
             strncpy(cfg->resample_mode, val, sizeof(cfg->resample_mode) - 1);
@@ -329,6 +356,11 @@ static const char s_default_config[] =
     "false（既定）。最初の行入力（プロンプト）まで、実時間を待たずに実行する。\n"
     "# 起動オプション -turbo-boot でも指定できる（起動オプションが優先）。\n"
     "# turbo_boot = false\n"
+    "\n"
+    "# ---- プリンタ ----\n"
+    "# 出力先: file:パス（追記）| tcp:ホスト:ポート。指定しなければ未接続。\n"
+    "# 起動オプション -printer でも指定できる（起動オプションが優先）。\n"
+    "# printer = file:printer.prn\n"
     "\n"
     "# ---- フロッピーディスク（fd0〜fd3）----\n"
     "# fd0 = disk/HUMAN302.XDF\n"
@@ -457,6 +489,9 @@ static int resolve_config_paths(const char *dir, x68k_config_t *cfg,
     failed |= resolve_path_against(dir, cfg->sram_path, sizeof(cfg->sram_path), "sram", error);
     failed |= resolve_path_against(dir, cfg->hostdrv_dir, sizeof(cfg->hostdrv_dir),
                                    "hostdrv_dir", error);
+    if (strncmp(cfg->printer, "file:", 5) == 0)
+        failed |= resolve_path_against(dir, cfg->printer + 5, sizeof(cfg->printer) - 5,
+                                       "printer", error);
     for (int i = 0; i < 4; i++) {
         snprintf(key, sizeof(key), "fd%d", i);
         failed |=
@@ -618,6 +653,14 @@ static int parse_cli(int argc, char *argv[], x68k_config_t *cfg, x68k_cli_option
         else if (strcmp(argv[i], "-external-fdd") == 0 && i + 1 < argc) cfg->external_fdd =
             parse_bool(argv[++i]);
         else STRING_OPTION("-boot", cfg->boot_priority);
+        else if (strcmp(argv[i], "-printer") == 0) {
+            /* 切り詰めると別のファイルへ追記し得るので、エラーにする。 */
+            if (++i >= argc || strlen(argv[i]) >= sizeof(cfg->printer))
+                set_error(error, X68K_CONFIG_ERROR_PRINTER, "-printer",
+                          i < argc ? argv[i] : "");
+            else
+                set_path(cfg->printer, sizeof(cfg->printer), argv[i]);
+        }
         else STRING_OPTION("-type", cfg->type_string);
         else if (strcmp(argv[i], "-type-delay") == 0 && i + 1 < argc) cfg->type_delay_sec =
             atoi(argv[++i]);
@@ -742,6 +785,7 @@ const char *x68k_config_usage(void) {
            "カレントディレクトリ、実行ファイルの隣、ユーザー領域の順に探す）\n"
            "  -no-config          設定ファイルを読まない\n"
            "  -turbo-boot <true|false> 起動時は最速（既定: false）\n"
+           "  -printer <file:パス|tcp:ホスト:ポート> プリンタの出力先（既定: 未接続）\n"
            "  -rom <IPLROM>       IPLROM のパス（必須。設定ファイルの rom = でも指定可）\n"
            "  -cgrom <CGROM>      CGROM のパス\n"
            "  -series <機種>      機種シリーズ（既定: x68000）。バス wait の表を選ぶ\n"
@@ -921,6 +965,8 @@ void x68k_config_format_error(const x68k_config_error_t *error, char *buf, size_
     } else if (error->code == X68K_CONFIG_ERROR_WINDOW_SCALE) {
         snprintf(buf, size, "%s の指定値が不正です: %s（1、1.5、2、fullscreen のいずれか）",
                  error->key, error->value);
+    } else if (error->code == X68K_CONFIG_ERROR_PRINTER) {
+        snprintf(buf, size, "%s の指定がないか、長すぎます: %s", error->key, error->value);
     } else if (error->code == X68K_CONFIG_ERROR_JOYSTICK_PAD) {
         snprintf(buf, size, "%s の指定値が不正です: %s（0〜%d の整数）", error->key,
                  error->value, JOYSTICK_PAD_MAX);

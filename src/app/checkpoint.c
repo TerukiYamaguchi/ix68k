@@ -70,6 +70,10 @@ static checkpoint_result_t guards(x68k_bus_t *bus) {
         s_detail = "SERIAL_ACTIVE";
         return CHECKPOINT_EXTERNAL_RESOURCE;
     }
+    if (s_env.printer_active && s_env.printer_active()) {
+        s_detail = "PRINTER_ACTIVE";
+        return CHECKPOINT_EXTERNAL_RESOURCE;
+    }
     if (s_env.auto_input_pending && s_env.auto_input_pending()) {
         s_detail = "AUTO_INPUT_PENDING";
         return CHECKPOINT_EXTERNAL_RESOURCE;

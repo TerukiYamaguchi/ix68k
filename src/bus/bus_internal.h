@@ -20,6 +20,7 @@
 #include "peripheral/dmac.h"
 #include "peripheral/crtc.h"
 #include "peripheral/mfp.h"
+#include "peripheral/printer.h"
 #include "peripheral/rtc.h"
 #include "bus/guest_clock.h"
 #include "mc68000/cpu_types.h"
@@ -235,11 +236,16 @@ typedef struct {
 /* IOI (I/O Interrupt Controller) 定数 — XEiJ IOInterrupt.java 準拠 */
 #define IOI_FDC_SIGNAL  0x80u /* デバイス割り込み信号ビット (status reg 上位4bit) */
 #define IOI_FDD_SIGNAL  0x40u
-#define IOI_PRN_SIGNAL  0x20u /* プリンタ割り込み信号 (RESET後にアサートされる) */
+#define IOI_PRN_SIGNAL  0x20u /* プリンタ割り込み信号 (READY。出力先と空き容量で決まる) */
 #define IOI_FDC_REQUEST 0x04u /* CPU 割り込み要求ビット */
 #define IOI_FDD_REQUEST 0x02u
+#define IOI_PRN_REQUEST 0x01u
 #define IOI_FDC_VECTOR  0x00u /* ベクタオフセット */
 #define IOI_FDD_VECTOR  0x01u
+#define IOI_PRN_VECTOR  0x03u
+/* プリンタポート */
+#define PRN_DATA_ADDR   0xE8C001u
+#define PRN_STROBE_ADDR 0xE8C003u
 /* SPC (内蔵SCSI) 割り込み: FDC/FDD と違いベクタ$6C固定・常時許可・最優先。
  * ioi_signal/enable/request の8bit
  * ビットパック方式とは別に、独立フラグ(spc_irq_pending)で管理する
@@ -392,6 +398,7 @@ struct x68k_bus {
     uint8_t ioi_enable;     /* 割り込み許可ビット (bit2=FDC, bit1=FDD) */
     uint8_t ioi_request;    /* 割り込み要求 pending (bit2=FDC, bit1=FDD) */
     uint8_t ioi_in_service; /* 処理中デバイス */
+    printer_t printer;      /* プリンタポート: $E8C001/$E8C003 */
     mfp_t mfp;              /* MFP (MC68901): 0xE88001-0xE8802F 奇数アドレス。
                                 GPIP bit7/bit4のフォールバック位相もここに含む */
     guest_clock_t guest_clock;

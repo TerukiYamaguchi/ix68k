@@ -534,6 +534,14 @@ int x68k_bus_fdc_take_ejected_flag(x68k_bus_t *bus, int drive);
 /* FDC 完了割り込みが pending なら 1 を返す */
 int x68k_bus_fdc_pending_irq(const x68k_bus_t *bus);
 
+/* プリンタポート。attach は起動時に出力先を指定した場合だけ呼ぶ。usable は
+ * ホストの出力先の状態で、READY と割り込みに反映される。 */
+void x68k_bus_printer_attach(x68k_bus_t *bus);
+void x68k_bus_printer_set_usable(x68k_bus_t *bus, int usable);
+int x68k_bus_printer_peek(const x68k_bus_t *bus, uint8_t *out, int max);
+void x68k_bus_printer_consume(x68k_bus_t *bus, int n);
+int x68k_bus_printer_pending(const x68k_bus_t *bus);
+
 /* IOI (I/O Interrupt Controller) に pending な割り込み要求があれば 1 を返す */
 int x68k_bus_ioi_pending_irq(const x68k_bus_t *bus);
 

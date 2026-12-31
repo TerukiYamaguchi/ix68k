@@ -13,8 +13,8 @@
 #include <stdint.h>
 
 /* --- IOCSRING: IOCSコール履歴（暴走時の事後解析用） --- */
-#define IOCS_RING_SIZE 128
-#define KEY_WAIT_FC_SUPERVISOR_DATA 5u
+#define IOCS_RING_SIZE                 128
+#define KEY_WAIT_FC_SUPERVISOR_DATA    5u
 #define KEY_WAIT_FC_SUPERVISOR_PROGRAM 6u
 typedef struct {
     uint16_t fn;
@@ -388,15 +388,13 @@ int iocs_handler(mc68k_state_t *cpu, int trap_num, void *ctx) {
         break;
     case 0x30: /* _SET232C: SCC ch A の通信条件設定を ROM へ委譲する。 */
         return 0;
-    case 0x3A: /* (未公開) プリンタパラメータ設定。D0=0x7F を返す。 */
-        mc68k_set_dreg(cpu, 0, 0x7F);
-        break;
+    case 0x3A: /* (未公開) プリンタの制御コード表の設定。ROM へ委譲する。 */
+        return 0;
     /* _JOYGET は PPI ポート A/B を読む ROM ハンドラへ委譲する。 */
     case 0x3B: /* _JOYGET */
         return 0;
-    case 0x3C: /* _INIT_PRN: プリンタ初期化（未接続） */
-        mc68k_set_dreg(cpu, 0, 0);
-        break;
+    case 0x3C: /* _INIT_PRN: ワークの初期化と READY の返却を ROM へ委譲する。 */
+        return 0;
     /* ---- ディスク系 IOCS (#0x40-#0x4F) ---- */
     /* 0x40, 0x41, 0x43, 0x44, 0x47, 0x49, 0x4A, 0x4C, 0x4E, 0x4F は
      * バイパス前の pre-handler で処理済み */
