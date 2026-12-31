@@ -8,8 +8,8 @@ from pathlib import Path
 from fpdf import FPDF
 
 import truetype
-
 from page import DOTS_PER_INCH, PAGE_WIDTH
+from truetype import BASELINE
 
 POINTS_PER_INCH = 72
 POINTS_PER_MM = POINTS_PER_INCH / 25.4
@@ -18,7 +18,6 @@ PAPER_MM = {"a4": (210, 297), "a4-landscape": (297, 210)}
 TOP_MARGIN_MM = 11
 
 FONT_SIZE = 100          # この大きさで字を置き、行列で拡大縮小する
-BASELINE = 0.86          # 字の枠の上端からベースラインまで(枠の高さ比)
 HALF_EM = 0.5
 WIDE_GLYPH_EM = 0.75     # これより広い字形は枠いっぱいに縮める
 OUTLINE_PT = 0.4

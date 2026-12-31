@@ -16,6 +16,23 @@ from fontTools.ttLib import TTFont
 MAX_ERROR = 1.0      # 曲線の近似誤差(フォントの単位)
 NOTDEF = ".notdef"
 
+BASELINE = 0.86          # 字の枠の上端からベースラインまで(枠の高さ比)
+CELL_EM = 0.5            # 自作する字形の幅
+
+# 日本語フォントにないことがある ANK の図形。枠に対する (左, 上, 右, 下) の矩形で描く
+_UL, _UR = (0, 0, .5, .5), (.5, 0, 1, .5)
+_LL, _LR = (0, .5, .5, 1), (.5, .5, 1, 1)
+_SHADE_STEPS = 8
+BLOCKS = {
+    "\u2598": (_UL,), "\u2596": (_LL,), "\u259d": (_UR,), "\u2597": (_LR,),
+    "\u259e": (_UR, _LL), "\u259a": (_UL, _LR),
+    # 濃い網掛け: 4 マスのうち 3 マスを塗る
+    "\u2593": tuple((x / _SHADE_STEPS, y / _SHADE_STEPS,
+                     (x + 1) / _SHADE_STEPS, (y + 1) / _SHADE_STEPS)
+                    for x in range(_SHADE_STEPS) for y in range(_SHADE_STEPS)
+                    if not (x % 2 and y % 2)),
+}
+
 
 class _PdfPath(BasePen):
     """字形を PDF のパス演算子にする。"""
@@ -55,14 +72,28 @@ class Source:
         """字形の送り幅(em)。字がなければ None。"""
         name = self.cmap.get(ord(char))
         if name is None:
-            return None
+            return CELL_EM if char in BLOCKS else None
         return self.font["hmtx"][name][0] / self.units
+
+    def draw(self, char, pen):
+        """字形を pen に描く。フォントになければ自作の図形。"""
+        if ord(char) in self.cmap:
+            recording = DecomposingRecordingPen(self.glyphs)
+            self.glyphs[self.cmap[ord(char)]].draw(recording)
+            recording.replay(Cu2QuPen(pen, MAX_ERROR, reverse_direction=self.reverse))
+            return
+        for left, top, right, bottom in BLOCKS.get(char, ()):
+            x0, x1 = (round(v * CELL_EM * self.units) for v in (left, right))
+            y0, y1 = (round((BASELINE - v) * self.units) for v in (bottom, top))
+            pen.moveTo((x0, y0))
+            for point in ((x0, y1), (x1, y1), (x1, y0)):
+                pen.lineTo(point)
+            pen.closePath()
 
     def path(self, char):
         """字形のパス(フォントの単位)。"""
         pen = _PdfPath(self.glyphs)
-        if ord(char) in self.cmap:
-            self.glyphs[self.cmap[ord(char)]].draw(pen)
+        self.draw(char, pen)
         return " ".join(pen.commands)
 
     def close(self):
@@ -76,12 +107,7 @@ def build(source, cells, output, family):
     for char, (shift, advance) in sorted(cells.items()):
         name = f"u{ord(char):05X}"
         pen = TTGlyphPen(None)
-        recording = DecomposingRecordingPen(source.glyphs)
-        if ord(char) in source.cmap:
-            source.glyphs[source.cmap[ord(char)]].draw(recording)
-        moved = TransformPen(Cu2QuPen(pen, MAX_ERROR, reverse_direction=source.reverse),
-                             (1, 0, 0, 1, round(shift * source.units), 0))
-        recording.replay(moved)
+        source.draw(char, TransformPen(pen, (1, 0, 0, 1, round(shift * source.units), 0)))
         names.append(name)
         cmap[ord(char)] = name
         glyphs[name] = pen.glyph()

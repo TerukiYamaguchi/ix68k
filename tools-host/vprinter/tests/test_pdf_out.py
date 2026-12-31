@@ -62,6 +62,16 @@ class Pdf(unittest.TestCase):
                               capture_output=True, check=True, encoding="utf-8").stdout
         self.assertEqual(text.split(), ["漢字の印字", "CONFIG"])
 
+    def test_every_ank_code_has_a_glyph(self):
+        import charset
+        import truetype
+        chars = set(charset.ANK_KATAKANA.values()) | set(charset.ANK_HIRAGANA.values())
+        for path, number in FONTS:
+            source = truetype.Source(path, number)
+            self.addCleanup(source.close)
+            missing = [c for c in chars - {" "} if source.width(c) is None]
+            self.assertEqual(missing, [], path)
+
     def test_pages(self):
         self.assertEqual(page_count(render(b"A\x0c\x0cB")), 2)
 
