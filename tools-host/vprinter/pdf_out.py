@@ -26,6 +26,25 @@ SHADOW_DOTS = 3
 FILL, STROKE, FILL_STROKE = "FILL", "STROKE", "FILL_STROKE"
 
 
+# 縦書きの字形の変換。枠を縦横 1 とした座標(右と下が正)で (a, b, c, d, e, f):
+# u' = a*u + c*v + e, v' = b*u + d*v + f。縦横の拡大より先に掛かる。
+TURNS = {
+    "ccw": (0, -1, 1, 0, 0, 1),
+    "flip": (1, 0, 0, -1, 0, 1),
+    "punct": (0, -1, 1, 0, -2 / 3, 1 / 3),    # 左下 1/3 を右上へ移して回転
+    "small": (0, -1, 1, 0, -1 / 8, 7 / 8),    # 左下 7/8 を右上へ移して回転
+}
+
+
+def _turn_matrix(turn, left, top, width, height):
+    """左上が (left, top) の枠に turn を掛ける cm の行列。PDF の座標。"""
+    a, b, c, d, e, f = TURNS[turn]
+    skew_x, skew_y = -c * width / height, -b * height / width
+    return (a, skew_y, skew_x, d,
+            left - a * left - skew_x * top + e * width,
+            top - skew_y * left - d * top - f * height)
+
+
 def _rgb(color):
     return f"{color >> 2 & 1} {color >> 1 & 1} {color & 1}"
 
@@ -119,13 +138,10 @@ class _Page:
             self.rect(item.x, top, item.left + item.width + item.right, 1)
         x = item.x + item.left
         y = item.y
-        if item.turn == "punct":
-            x += item.width / 8
-            y -= item.height / 8
-        if item.turn == "ccw":
-            cx = self.x(x + item.width / 2)
-            cy = self.y(y + item.height / 2)
-            pdf._out(f"0 1 -1 0 {cx + cy:.3f} {cy - cx:.3f} cm")
+        if item.turn:
+            matrix = _turn_matrix(item.turn, self.x(x), self.y(y),
+                                  item.width * PT, item.height * PT)
+            pdf._out(" ".join(f"{value:.5f}" for value in matrix) + " cm")
         if item.bitmap:
             self.bitmap(item, x, y)
             if item.strong:

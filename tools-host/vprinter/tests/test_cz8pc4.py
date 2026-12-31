@@ -96,3 +96,23 @@ class Commands(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Review(unittest.TestCase):
+    def test_long_column_number_is_ignored(self):
+        got = items(b"\x1b(8," + b"9" * 1000 + b".\tA")
+        self.assertEqual([(i.char, i.x) for i in got], [("A", 288)])
+
+    def test_vertical_turns(self):
+        pairs = ((0x21, 0x22, "punct"), (0x21, 0x3C, "flip"), (0x21, 0x41, "flip"),
+                 (0x24, 0x43, "small"), (0x25, 0x76, "small"), (0x24, 0x22, "ccw"),
+                 (0x21, 0x4A, ""))
+        for high, low, turn in pairs:
+            got = items(KANJI_ON + b"\x1cJ" + bytes((high, low)))
+            self.assertEqual(got[0].turn, turn, (high, low))
+
+    def test_empty_gaiji_prints_only_underline(self):
+        define = KANJI_ON + b"\x1b*\x76\x21" + bytes(32)
+        self.assertEqual(run(define + b"\x76\x21")[0], [])
+        got = items(define + b"\x1bX\x76\x21")
+        self.assertEqual([(i.underline, any(i.bitmap)) for i in got], [(True, False)])

@@ -3,7 +3,7 @@
 import sys
 
 import charset
-from page import COLOR_BLACK, LINE_1_6, LINE_1_8, Item, Layout
+from page import COLOR_BLACK, LINE_1_6, LINE_1_8, PAGE_WIDTH, Item, Layout
 
 BS, HT, LF, VT, FF, CR, SO, SI = 0x08, 0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F
 POS, DC1, DC3, DC4, CAN, SUB, ESC, FS = 0x10, 0x11, 0x13, 0x14, 0x18, 0x1A, 0x1B, 0x1C
@@ -23,8 +23,13 @@ GETA = "〓"
 # 1 バイトごとの終端を持つコマンドの上限。超えたら打ち切る。
 MAX_TERMINATED = 1024
 
-# 縦書きで回転しない全角文字(JIS)。XEiJ の prnPrintCharacter による。
-_PUNCTUATION = range(0x2122, 0x2124)
+# 縦書きでの全角文字(JIS)の扱い。XEiJ の prnPrintCharacter による。ここにない字は左に回転する。
+_PUNCTUATION = range(0x2122, 0x2124)       # 右上へ移して回転
+_FLIPPED = (0x213C, 0x2141)                # 長音と波ダッシュは上下反転
+_SMALL_KANA = frozenset(                   # 小書き仮名は少し右上へ移して回転
+    row << 8 | cell
+    for row in (0x24, 0x25)
+    for cell in (0x21, 0x23, 0x25, 0x27, 0x29, 0x43, 0x63, 0x65, 0x67, 0x6E)) | {0x2575, 0x2576}
 _UPRIGHT = tuple((lo, hi) for lo, hi in (
     (0x2126, 0x2128), (0x2131, 0x2132), (0x213D, 0x213E), (0x2142, 0x2145),
     (0x214A, 0x215B), (0x215D, 0x215D), (0x2161, 0x2166), (0x222A, 0x222D), (0x2821, 0x2840)))
@@ -38,18 +43,19 @@ def _decimal(data):
 
 
 def _columns(numbers):
-    """ "8,16,24" 形式。"""
+    """ "8,16,24" 形式。用紙の幅を超える列があれば、そこで打ち切る。"""
     result = []
     for part in bytes(numbers).split(b","):
-        digits = bytearray()
+        value = digits = 0
         for b in part:
-            if not 0x30 <= b <= 0x39:
+            if not 0x30 <= b <= 0x39 or value > PAGE_WIDTH:
                 break
-            digits.append(b)
-        if not digits:
+            value = value * 10 + b - 0x30
+            digits += 1
+        if not digits or value > PAGE_WIDTH:
             break
-        result.append(int(digits))
-        if len(digits) != len(part):
+        result.append(value)
+        if digits != len(part):
             break
     return result
 
@@ -134,7 +140,7 @@ class Printer:
         layout = self.layout
         advance = left + width + right
         layout.fit(advance, height + drop)
-        blank = attrs.get("char") == " " or not (attrs.get("char") or attrs.get("bitmap"))
+        blank = attrs.get("char") == " " or not (attrs.get("char") or any(attrs.get("bitmap", ())))
         if not blank or self.underline:
             layout.add(Item(layout.x, layout.y + drop, left, width, right, height,
                             strong=self.strong, underline=self.underline, style=self.style,
@@ -179,6 +185,10 @@ class Printer:
             code = jis[0] << 8 | jis[1]
             if code in _PUNCTUATION:
                 attrs["turn"] = "punct"
+            elif code in _FLIPPED:
+                attrs["turn"] = "flip"
+            elif code in _SMALL_KANA:
+                attrs["turn"] = "small"
             elif not any(lo <= code <= hi for lo, hi in _UPRIGHT):
                 attrs["turn"] = "ccw"
         self._put(left, FULL_WIDTH, right, KANJI_HEIGHT, **attrs)

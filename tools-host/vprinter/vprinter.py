@@ -4,6 +4,7 @@
 import argparse
 import os
 import select
+import signal
 import socket
 import sys
 import time
@@ -90,10 +91,15 @@ class Server:
             timeout = max(0, min(timeout, self.deadline - self.clock()))
         source = self.connection or self.listener
         ready = select.select([source], [], [], timeout)[0]
+        # 期限が過ぎていたら、届いたデータを読む前に前のジョブを確定する
+        self._finish_expired()
         if ready and source is self.listener:
             self.connection = self.listener.accept()[0]
         elif ready:
             self._receive()
+        self._finish_expired()
+
+    def _finish_expired(self):
         if self.deadline is not None and self.clock() >= self.deadline:
             self.finish_job()
 
@@ -155,6 +161,26 @@ def convert(args):
     print(args.output)
 
 
+def _run_until_interrupt(server):
+    """Ctrl+C は終了の要求として覚え、処理中のジョブを保存してから終える。
+
+    2 回目の Ctrl+C は元の扱いに戻るので、待たずに終了できる。
+    """
+    requested = []
+
+    def request(signum, frame):
+        requested.append(signum)
+        signal.signal(signal.SIGINT, previous)
+
+    previous = signal.signal(signal.SIGINT, request)
+    try:
+        while not requested:
+            server.step()
+        server.disconnect()
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
 def serve(args):
     render = _make_renderer(args)
     directory = Path(args.dir)
@@ -165,9 +191,10 @@ def serve(args):
             path = unused_path(directory, time.strftime("print-%Y%m%d-%H%M%S"))
             with open(path, "xb") as file:
                 file.write(document)
-            print(path, flush=True)
         except Exception as error:   # 1 ジョブの失敗で待ち受けを止めない
             print(f"vprinter: PDF を書けません: {error}", file=sys.stderr)
+            return
+        print(path, flush=True)
 
     try:
         directory.mkdir(parents=True, exist_ok=True)
@@ -178,11 +205,7 @@ def serve(args):
         server = Server(Printer(args.paper), write_job, args.idle, listener)
         print(f"vprinter: {args.listen}:{args.port} で待ち受けます(Ctrl+C で終了)",
               file=sys.stderr)
-        try:
-            while True:
-                server.step()
-        except KeyboardInterrupt:
-            server.disconnect()
+        _run_until_interrupt(server)
 
 
 def _positive_seconds(text):
@@ -210,6 +233,10 @@ def main(argv=None):
     server.add_argument("--idle", type=_positive_seconds, default=DEFAULT_IDLE)
     server.set_defaults(run=serve)
     args = parser.parse_args(argv)
+    # 出力先の文字コードで表せないファイル名は、エスケープして表示する
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure:
+        reconfigure(errors="backslashreplace")
     args.run(args)
 
 

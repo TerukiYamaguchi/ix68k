@@ -1,3 +1,4 @@
+import signal
 import socket
 import tempfile
 import unittest
@@ -73,6 +74,14 @@ class Serve(unittest.TestCase):
         self.idle()
         self.assertEqual(self.texts(), ["A", "B"])
 
+    def test_data_after_idle_starts_new_job(self):
+        self.connect()
+        self.send(b"A")
+        self.clock.now += IDLE
+        self.send(b"B")
+        self.close()
+        self.assertEqual(self.texts(), ["A", "B"])
+
     def test_disconnect_ends_job_once(self):
         self.connect()
         self.send(b"A")
@@ -126,11 +135,29 @@ class Serve(unittest.TestCase):
         self.close()
         self.assertEqual(self.jobs, [])
 
+    def test_ctrl_c_while_rendering_keeps_job(self):
+        def step(server, timeout=0):
+            server.printer.feed(b"A")
+            server.finish_job()
+
+        def render(pages):
+            signal.raise_signal(signal.SIGINT)
+            return b"%PDF"
+
+        previous = signal.getsignal(signal.SIGINT)
+        with tempfile.TemporaryDirectory() as directory, \
+                mock.patch.object(vprinter.Server, "step", step), \
+                mock.patch.object(vprinter, "_make_renderer", lambda args: render), \
+                mock.patch("sys.stdout"), mock.patch("sys.stderr"):
+            vprinter.main(["serve", "--port", "0", "--dir", directory])
+            written = [p.read_bytes() for p in Path(directory).iterdir()]
+        self.assertEqual(written, [b"%PDF"])
+        self.assertIs(signal.getsignal(signal.SIGINT), previous)
+
     def test_ctrl_c_writes_job_without_overwriting(self):
         def step(server, timeout=0):
             server.printer.feed(b"A\x1bJ")
-            server.deadline = 0
-            raise KeyboardInterrupt
+            signal.raise_signal(signal.SIGINT)
 
         documents = lambda pages: b"%PDF"
         with tempfile.TemporaryDirectory() as directory, \

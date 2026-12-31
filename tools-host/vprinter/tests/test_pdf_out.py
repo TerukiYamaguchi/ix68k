@@ -7,6 +7,7 @@ import zlib
 from pathlib import Path
 
 import helpers
+import charset
 import vprinter
 
 try:
@@ -110,6 +111,29 @@ class Pdf(unittest.TestCase):
         self.assertEqual(pixel(12, 24), (255, 255, 0))
         self.assertEqual(pixel(36, 24), (255, 0, 0))
         self.assertEqual(pixel(60, 24), (255, 0, 255))
+
+
+@unittest.skipUnless(pdf_out, REASON)
+class Glyphs(unittest.TestCase):
+    def test_turns_map_the_cell(self):
+        # 2x1 の枠(左上 (10, 20))。枠の中の割合で指定した点の移り先
+        left, top, width, height = 10, 20, 2, 1
+        cases = (("ccw", (1, 0), (0, 0)), ("flip", (0, 0), (0, 1)),
+                 ("punct", (0, 1), (1 / 3, 1 / 3)), ("small", (0, 1), (7 / 8, 7 / 8)))
+        for turn, (u, v), (to_u, to_v) in cases:
+            a, b, c, d, e, f = pdf_out._turn_matrix(turn, left, top, width, height)
+            x, y = left + u * width, top - v * height
+            self.assertAlmostEqual(a * x + c * y + e, left + to_u * width, msg=turn)
+            self.assertAlmostEqual(b * x + d * y + f, top - to_v * height, msg=turn)
+
+    def test_missing_glyph_is_drawn(self):
+        import truetype
+        source = truetype.Source(*FONTS[0])
+        self.addCleanup(source.close)
+        source.cmap = {}      # どの字も持たないフォントとして扱う
+        for char in set(charset.ANK_KATAKANA.values()) | {"亜"}:
+            if char.strip():
+                self.assertTrue(source.path(char), f"U+{ord(char):04X}")
 
 
 if __name__ == "__main__":

@@ -19,11 +19,24 @@ NOTDEF = ".notdef"
 BASELINE = 0.86          # 字の枠の上端からベースラインまで(枠の高さ比)
 CELL_EM = 0.5            # 自作する字形の幅
 
-# 日本語フォントにないことがある ANK の図形。枠に対する (左, 上, 右, 下) の矩形で描く
+def _lower(eighths):
+    return ((0, 1 - eighths / 8, 1, 1),)
+
+
+def _left(eighths):
+    return ((0, 0, eighths / 8, 1),)
+
+
+GETA = "\u3013"
+
+# 日本語フォントにないことがある ANK の図形と、欠けた字の代わりの 〓。枠に対する (左, 上, 右, 下) の矩形で描く
 _UL, _UR = (0, 0, .5, .5), (.5, 0, 1, .5)
 _LL, _LR = (0, .5, .5, 1), (.5, .5, 1, 1)
 _SHADE_STEPS = 8
 BLOCKS = {
+    **{chr(0x2580 + n): _lower(n) for n in range(1, 9)},          # ▁〜█
+    **{chr(0x2590 - n): _left(n) for n in range(1, 8)},           # ▏〜▉
+    GETA: ((.1, .25, .9, .4), (.1, .55, .9, .7)),
     "\u2598": (_UL,), "\u2596": (_LL,), "\u259d": (_UR,), "\u2597": (_LR,),
     "\u259e": (_UR, _LL), "\u259a": (_UL, _LR),
     # 濃い網掛け: 4 マスのうち 3 マスを塗る
@@ -76,13 +89,13 @@ class Source:
         return self.font["hmtx"][name][0] / self.units
 
     def draw(self, char, pen):
-        """字形を pen に描く。フォントになければ自作の図形。"""
+        """字形を pen に描く。フォントになければ自作の図形、図形もなければ 〓。"""
         if ord(char) in self.cmap:
             recording = DecomposingRecordingPen(self.glyphs)
             self.glyphs[self.cmap[ord(char)]].draw(recording)
             recording.replay(Cu2QuPen(pen, MAX_ERROR, reverse_direction=self.reverse))
             return
-        for left, top, right, bottom in BLOCKS.get(char, ()):
+        for left, top, right, bottom in BLOCKS.get(char, BLOCKS[GETA]):
             x0, x1 = (round(v * CELL_EM * self.units) for v in (left, right))
             y0, y1 = (round((BASELINE - v) * self.units) for v in (bottom, top))
             pen.moveTo((x0, y0))

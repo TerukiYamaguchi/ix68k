@@ -36,7 +36,7 @@ class Item:
     underline: bool = False
     style: int = 0         # 0=標準 1=袋 2=影 3=袋影
     vertical: bool = False
-    turn: str = ""         # "" / "ccw"(左 90 度) / "punct"(句読点を右上へ)
+    turn: str = ""         # 縦書きの字形の変換。pdf_out.TURNS の名前
 
 
 class Layout:
