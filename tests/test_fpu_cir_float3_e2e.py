@@ -69,6 +69,7 @@ LOG_2 = "0.69314718055995"
 COS_1 = "0.54030230586814"
 TAN_1 = "1.5574077246549"
 ATAN_1 = "0.78539816339745"
+BASIC_PROMPT = "Ok"
 
 
 def _missing_prerequisite():
@@ -139,6 +140,15 @@ class Emulator:
         self.send("KEY CLEAR")
         status, _ = self.send(f"KEY WAIT {timeout_ms}", timeout_ms / 1000.0 + 5.0)
         assert status.startswith("OK"), status
+        self._paste_line(line)
+
+    def type_basic_line(self, line):
+        """BASIC.X へ 1 行貼り付ける。BASIC.X は _B_KEYSNS を自分で繰り返して入力を待つため、
+        KEY WAIT は成立しない。呼ぶ側が前の文の完了を画面で確認してから呼ぶ"""
+        self.send("KEY CLEAR")
+        self._paste_line(line)
+
+    def _paste_line(self, line):
         raw = (line + "\n").encode("shift_jis")
         self.send(f"PASTE {raw.hex().upper()}")
 
@@ -146,6 +156,16 @@ class Emulator:
         deadline = time.time() + timeout_s
         while time.time() < deadline:
             if needle in self.text():
+                return True
+            time.sleep(POLL_S)
+        return False
+
+    def wait_result(self, result, timeout_s=15.0):
+        """文の結果と、その後ろの "Ok"（BASIC.X が次の文を受け付ける表示）を待つ"""
+        deadline = time.time() + timeout_s
+        while time.time() < deadline:
+            _, found, after = self.text().rpartition(result)
+            if found and BASIC_PROMPT in after:
                 return True
             time.sleep(POLL_S)
         return False
@@ -215,17 +235,17 @@ class Float3BoardPresent(unittest.TestCase):
 
     def _start_basic(self):
         self.emu.type_line("BASIC2\\BASIC")
-        self.assertTrue(self.emu.wait_text("Ok"), "BASIC が起動しませんでした")
+        self.assertTrue(self.emu.wait_text(BASIC_PROMPT), "BASIC が起動しませんでした")
 
     def _ensure_basic(self):
-        if "Ok" not in self.emu.text():  # 前のテストが失敗して BASIC が動いていない場合
+        if BASIC_PROMPT not in self.emu.text():  # 前のテストが失敗して BASIC が動いていない場合
             self._start_basic()
 
     def _run_through_routine(self, statement, routine, expected_regs, expected_text):
         address = self.base + routine
         status, _ = self.emu.send(f"BP ADD {address:X}")
         self.assertTrue(status.startswith("OK"), status)
-        self.emu.type_line(statement)
+        self.emu.type_basic_line(statement)
         stop = self.emu.wait_paused()
         self.assertIsNotNone(stop, f"{statement} が FLOAT3.X のルーチンに到達しませんでした")
         self.assertIn(f"PC={address:08X}", stop)
@@ -233,7 +253,7 @@ class Float3BoardPresent(unittest.TestCase):
             self.assertIn(reg, stop)
         self.emu.send("BP CLEAR")
         self.emu.send("DBG CONT")
-        self.assertTrue(self.emu.wait_text(expected_text), f"{statement} の結果が表示されませんでした")
+        self.assertTrue(self.emu.wait_result(expected_text), f"{statement} の結果が表示されませんでした")
 
     def test_04_basic_sin_runs_through_fsin_routine(self):
         self._start_basic()
