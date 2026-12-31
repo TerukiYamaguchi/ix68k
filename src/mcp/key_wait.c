@@ -2,25 +2,25 @@
 #include <string.h>
 
 #define ROM_SEARCH_BASE 0xFE0000u
-#define ROM_SEARCH_END 0x1000000u
+#define ROM_SEARCH_END  0x1000000u
 
 /* IOCS と Human68k のワーク。 */
-#define KEY_BUFFER_COUNT 0x812u /* word */
-#define KEY_BUFFER_READ 0x818u  /* long */
-#define DOS_DEPTH 0x1C08u       /* word。DOS コールの処理の深さ */
-#define DOS_COMMAND 0x1C0Au     /* byte。一番外側の DOS コールの番号 */
+#define KEY_BUFFER_COUNT 0x812u  /* word */
+#define KEY_BUFFER_READ  0x818u  /* long */
+#define DOS_DEPTH        0x1C08u /* word。DOS コールの処理の深さ */
+#define DOS_COMMAND      0x1C0Au /* byte。一番外側の DOS コールの番号 */
 
-#define DOS_OPWORD_HIGH 0xFF00u
-#define EXCEPTION_PC_PLAIN 4u   /* 中断前の A7 から、積まれた PC まで（68000） */
-#define EXCEPTION_PC_FORMAT 6u  /* 同（フォーマットワードがある CPU） */
-#define RETURN_SIZE 4u
+#define DOS_OPWORD_HIGH     0xFF00u
+#define EXCEPTION_PC_PLAIN  4u /* 中断前の A7 から、積まれた PC まで（68000） */
+#define EXCEPTION_PC_FORMAT 6u /* 同（フォーマットワードがある CPU） */
+#define RETURN_SIZE         4u
 
-#define PEEK_RANGE_MAX 0x40u     /* 覗くサブルーチンの rts を探す上限 */
-#define LOOP_BODY_LAST 4u        /* 待ちループ本体の最後の命令（先頭からの位置） */
+#define PEEK_RANGE_MAX     0x40u /* 覗くサブルーチンの rts を探す上限 */
+#define LOOP_BODY_LAST     4u    /* 待ちループ本体の最後の命令（先頭からの位置） */
 #define LOOP_RETURN_OFFSET 2u    /* 覗くサブルーチンから戻る番地（同上） */
-#define ANY_BYTE 0x100           /* パターンの任意の 1 バイト */
-#define RTS_HIGH 0x4Eu
-#define RTS_LOW 0x75u
+#define ANY_BYTE           0x100 /* パターンの任意の 1 バイト */
+#define RTS_HIGH           0x4Eu
+#define RTS_LOW            0x75u
 
 /* 待ちループ: bsr.s peek / swap d0 / beq / clr.w d0 / (取り出し) / swap d0 / rts。
  * 絶対番地が long の形（IPLROM・XVI・CO）と word の形（030・16MHz 版）。 */
@@ -77,8 +77,8 @@ static void find_wait_loop(key_wait_t *kw, const key_wait_env_t *env) {
     if (!rom_matches(env, peek, n_long ? k_peek_long : k_peek_word,
                      n_long ? PATTERN_LEN(k_peek_long) : PATTERN_LEN(k_peek_word)))
         return;
-    for (uint32_t addr = peek; addr + 2u <= peek + PEEK_RANGE_MAX && addr + 2u <= ROM_SEARCH_END;
-         addr += 2) {
+    for (uint32_t addr = peek;
+         addr + 2u <= peek + PEEK_RANGE_MAX && addr + 2u <= ROM_SEARCH_END; addr += 2) {
         if (env->rom_byte(env->ctx, addr) == RTS_HIGH &&
             env->rom_byte(env->ctx, addr + 1) == RTS_LOW) {
             kw->loop_head = head;
@@ -114,7 +114,8 @@ void key_wait_set_history(key_wait_t *kw, uint32_t history) {
     kw->issued = history;
 }
 
-static int read_data_be(const key_wait_env_t *env, uint32_t addr, uint32_t size, uint32_t *value) {
+static int read_data_be(const key_wait_env_t *env, uint32_t addr, uint32_t size,
+                        uint32_t *value) {
     uint8_t buf[4];
     if (env->read_data(env->ctx, addr, buf, size) != 0)
         return -1;

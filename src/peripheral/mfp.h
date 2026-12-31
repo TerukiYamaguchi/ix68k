@@ -73,7 +73,7 @@ typedef struct {
     int usart_rx_head;
     int usart_rx_tail;
     uint32_t usart_rx_accepted; /* FIFO へ受理したバイト数の累計（入力待ち判定の世代） */
-    uint32_t usart_rx_dropped; /* FIFO 満杯で破棄したバイト数の累計（MCP KEY PASTE で観測） */
+    uint32_t usart_rx_dropped;  /* FIFO 満杯で破棄したバイト数の累計（MCP KEY PASTE で観測） */
     /* UDR（$E8802F）ラッチ。実機のMC68901はシフトレジスタ→UDRの二重バッファで、
      * UDR読み出しはBFを落とすだけでラッチの中身は破壊しない（次バイトが実際に
      * 届くまでは何度読んでも同じ値を返す）。FIFOの先頭バイトをこのラッチへ
