@@ -1,9 +1,9 @@
-# 仮想プリンタ 設計
+# x68print（X68000 用仮想プリンタ）設計
 
 ## 1. 目的と対象範囲
 
 - この文書が定める対象: プリンタポートの生バイト列を CZ-8PC4 の制御コードとして解釈し、PDF にする
-  ホスト側アプリ（`tools-host/vprinter/`）。
+  ホスト側アプリ（`tools-host/x68print/`）。
 - 対象外・非目標: CZ-8PC4 以外の機種、実機の字形と印字品質の再現、他のエミュレータへの対応
   （[資料](../support/printer_other_emulators.md)のみ）、ホストのプリンタへの印刷。
 - 利用者に見える制約: Python と `fpdf2`、ホストの日本語フォントが必要。字形はホストのフォントで変わる。
@@ -38,7 +38,7 @@
 
 | ファイル | 内容 |
 | --- | --- |
-| `vprinter.py` | コマンドライン、TCP 待ち受け、フォントの選択 |
+| `x68print.py` | コマンドライン、TCP 待ち受け、フォントの選択 |
 | `cz8pc4.py` | バイト列の解釈とプリンタの状態 |
 | `page.py` | ページモデル（文字、線、画像の位置・大きさ・装飾・色） |
 | `pdf_out.py` | ページモデルを PDF にする |
@@ -53,8 +53,8 @@
 ## 5. インターフェース
 
 ```
-python vprinter.py convert INPUT -o OUTPUT.pdf
-python vprinter.py serve [--port 9100] [--listen 127.0.0.1] [--dir DIR] [--idle SECONDS]
+python x68print.py convert INPUT -o OUTPUT.pdf
+python x68print.py serve [--port 9100] [--listen 127.0.0.1] [--dir DIR] [--idle SECONDS]
 ```
 
 | 共通オプション | 既定 | 内容 |
@@ -212,10 +212,10 @@ A4 横で 2342。
 
 | 役割 | 主な実装箇所 | 責務 |
 | --- | --- | --- |
-| 解釈 | `tools-host/vprinter/cz8pc4.py` | 制御コード、状態、文字コード変換 |
-| ページモデル | `tools-host/vprinter/page.py` | 配置、改ページ、重ね打ち |
-| PDF | `tools-host/vprinter/pdf_out.py` | フォント埋め込み、画像、装飾 |
-| 入出力 | `tools-host/vprinter/vprinter.py` | 引数、ジョブ、TCP |
+| 解釈 | `tools-host/x68print/cz8pc4.py` | 制御コード、状態、文字コード変換 |
+| ページモデル | `tools-host/x68print/page.py` | 配置、改ページ、重ね打ち |
+| PDF | `tools-host/x68print/pdf_out.py` | フォント埋め込み、画像、装飾 |
+| 入出力 | `tools-host/x68print/x68print.py` | 引数、ジョブ、TCP |
 
 ## 8. 互換性・既知の制約
 
@@ -231,7 +231,7 @@ A4 横で 2342。
 
 ## 9. テストと受入条件
 
-テストは `tools-host/vprinter/tests/` に置く。
+テストは `tools-host/x68print/tests/` に置く。
 
 | 観点 | テスト | 期待結果 |
 | --- | --- | --- |

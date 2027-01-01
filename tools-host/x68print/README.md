@@ -1,14 +1,14 @@
-# 仮想プリンタ
+# x68print — X68000 用仮想プリンタ
 
 プリンタポートから出た生バイト列を CZ-8PC4 の制御コードとして解釈し、PDF にします。
-プリンタの実機は要りません。仕様は [設計書](../../docs/ix68k-internals/design/vprinter_design.md) にあります。
+プリンタの実機は要りません。仕様は [設計書](../../docs/ix68k-internals/design/x68print_design.md) にあります。
 
 ## 準備
 
 Python 3 と `fpdf2` が必要です。
 
 ```bash
-pip install -r tools-host/vprinter/requirements.txt
+pip install -r tools-host/x68print/requirements.txt
 ```
 
 ## 使い方
@@ -16,7 +16,7 @@ pip install -r tools-host/vprinter/requirements.txt
 待ち受けて、ix68k から直接つなぐ場合:
 
 ```bash
-python tools-host/vprinter/vprinter.py serve --dir out
+python tools-host/x68print/x68print.py serve --dir out
 ix68k -printer tcp:127.0.0.1:9100
 ```
 
@@ -28,7 +28,7 @@ ix68k -printer tcp:127.0.0.1:9100
 
 ```bash
 ix68k -printer file:printer.prn
-python tools-host/vprinter/vprinter.py convert printer.prn -o printer.pdf
+python tools-host/x68print/x68print.py convert printer.prn -o printer.pdf
 ```
 
 `printer.prn` は追記されます。前の出力を含めたくない場合は、先に消してください。
@@ -54,7 +54,7 @@ python tools-host/vprinter/vprinter.py convert printer.prn -o printer.pdf
 ## テスト
 
 ```bash
-python -m unittest discover -s tools-host/vprinter/tests -t tools-host/vprinter/tests
+python -m unittest discover -s tools-host/x68print/tests -t tools-host/x68print/tests
 ```
 
 `fpdf2`、日本語フォント、`pdftotext`、`pdftoppm` がない環境では、PDF の試験はスキップされます。

@@ -8,11 +8,11 @@ from pathlib import Path
 
 import helpers
 import charset
-import vprinter
+import x68print
 
 try:
     import pdf_out
-    FONTS = vprinter.select_fonts(None, None)
+    FONTS = x68print.select_fonts(None, None)
 except (ImportError, FileNotFoundError) as error:
     pdf_out, REASON = None, str(error)
 else:

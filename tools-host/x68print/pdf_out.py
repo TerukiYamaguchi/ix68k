@@ -77,7 +77,7 @@ class _Fonts:
                 natural = self.source(gothic).width(item.char)
             elif item.char not in self.warned:
                 self.warned.add(item.char)
-                print(f"vprinter: フォントにない字: U+{ord(item.char):04X}", file=sys.stderr)
+                print(f"x68print: フォントにない字: U+{ord(item.char):04X}", file=sys.stderr)
         natural = natural or HALF_EM
         if unicodedata.east_asian_width(item.char) in "WF":
             nominal = 1

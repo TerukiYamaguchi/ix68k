@@ -7,7 +7,7 @@ from unittest import mock
 
 import helpers
 from cz8pc4 import Printer
-import vprinter
+import x68print
 
 IDLE = 5.0
 STEPS = 200
@@ -33,7 +33,7 @@ class Serve(unittest.TestCase):
             self.received += len(data)
             feed(data)
         self.printer.feed = counting_feed
-        self.server = vprinter.Server(self.printer, self.jobs.append, IDLE, self.listener,
+        self.server = x68print.Server(self.printer, self.jobs.append, IDLE, self.listener,
                                       self.clock)
         self.sent = 0
         self.client = None
@@ -146,10 +146,10 @@ class Serve(unittest.TestCase):
 
         previous = signal.getsignal(signal.SIGINT)
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(vprinter.Server, "step", step), \
-                mock.patch.object(vprinter, "_make_renderer", lambda args: render), \
+                mock.patch.object(x68print.Server, "step", step), \
+                mock.patch.object(x68print, "_make_renderer", lambda args: render), \
                 mock.patch("sys.stdout"), mock.patch("sys.stderr"):
-            vprinter.main(["serve", "--port", "0", "--dir", directory])
+            x68print.main(["serve", "--port", "0", "--dir", directory])
             written = [p.read_bytes() for p in Path(directory).iterdir()]
         self.assertEqual(written, [b"%PDF"])
         self.assertIs(signal.getsignal(signal.SIGINT), previous)
@@ -161,29 +161,29 @@ class Serve(unittest.TestCase):
 
         documents = lambda pages: b"%PDF"
         with tempfile.TemporaryDirectory() as directory, \
-                mock.patch.object(vprinter.Server, "step", step), \
-                mock.patch.object(vprinter, "_make_renderer", lambda args: documents), \
-                mock.patch.object(vprinter.time, "strftime", lambda fmt: "print-x"), \
+                mock.patch.object(x68print.Server, "step", step), \
+                mock.patch.object(x68print, "_make_renderer", lambda args: documents), \
+                mock.patch.object(x68print.time, "strftime", lambda fmt: "print-x"), \
                 mock.patch("sys.stdout"), mock.patch("sys.stderr"):
             for _ in range(2):
-                vprinter.main(["serve", "--port", "0", "--dir", directory])
+                x68print.main(["serve", "--port", "0", "--dir", directory])
             names = sorted(p.name for p in Path(directory).iterdir())
         self.assertEqual(names, ["print-x-2.pdf", "print-x.pdf"])
 
 
 class Fonts(unittest.TestCase):
     def test_parse(self):
-        self.assertEqual(vprinter.parse_font("a.ttc:2"), ("a.ttc", 2))
-        self.assertEqual(vprinter.parse_font(r"C:\f\a.ttc"), (r"C:\f\a.ttc", 0))
+        self.assertEqual(x68print.parse_font("a.ttc:2"), ("a.ttc", 2))
+        self.assertEqual(x68print.parse_font(r"C:\f\a.ttc"), (r"C:\f\a.ttc", 0))
 
     def test_one_font_is_used_for_both(self):
         with mock.patch("sys.stderr"):
-            got = vprinter.select_fonts(None, None, ([("/none", 0)], [(__file__, 0)]))
+            got = x68print.select_fonts(None, None, ([("/none", 0)], [(__file__, 0)]))
         self.assertEqual(got, ((__file__, 0), (__file__, 0)))
 
     def test_no_font(self):
         with self.assertRaises(FileNotFoundError):
-            vprinter.select_fonts(None, None, ([("/none", 0)], [("/none", 0)]))
+            x68print.select_fonts(None, None, ([("/none", 0)], [("/none", 0)]))
 
 
 if __name__ == "__main__":

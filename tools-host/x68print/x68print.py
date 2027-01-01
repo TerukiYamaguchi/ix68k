@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""仮想プリンタ: CZ-8PC4 の生バイト列を PDF にする。"""
+"""x68print (X68000 用仮想プリンタ): CZ-8PC4 の生バイト列を PDF にする。"""
 
 import argparse
 import os
@@ -60,7 +60,7 @@ def select_fonts(mincho, gothic, candidates=None):
         raise FileNotFoundError(
             "日本語フォントが見つかりません。--mincho PATH[:N] と --gothic PATH[:N] で指定してください")
     if not all(found):
-        print("vprinter: 片方のフォントがないため、両方に同じフォントを使います", file=sys.stderr)
+        print("x68print: 片方のフォントがないため、両方に同じフォントを使います", file=sys.stderr)
         found = [f or next(filter(None, found)) for f in found]
     return tuple(found)
 
@@ -133,11 +133,11 @@ def _make_renderer(args):
     try:
         import pdf_out
     except ImportError as error:
-        raise SystemExit(f"vprinter: fpdf2 が必要です: pip install fpdf2 ({error})")
+        raise SystemExit(f"x68print: fpdf2 が必要です: pip install fpdf2 ({error})")
     try:
         fonts = select_fonts(args.mincho, args.gothic)
     except FileNotFoundError as error:
-        raise SystemExit(f"vprinter: {error}")
+        raise SystemExit(f"x68print: {error}")
     return lambda pages: pdf_out.render(pages, args.paper, fonts)
 
 
@@ -147,17 +147,17 @@ def convert(args):
     try:
         data = Path(args.input).read_bytes()
     except OSError as error:
-        raise SystemExit(f"vprinter: {error}")
+        raise SystemExit(f"x68print: {error}")
     printer.feed(data)
     printer.abort_partial()
     pages = printer.take_pages()
     if not pages:
-        print("vprinter: 印字がないため PDF を作りません", file=sys.stderr)
+        print("x68print: 印字がないため PDF を作りません", file=sys.stderr)
         return
     try:
         Path(args.output).write_bytes(render(pages))
     except OSError as error:
-        raise SystemExit(f"vprinter: {error}")
+        raise SystemExit(f"x68print: {error}")
     print(args.output)
 
 
@@ -192,7 +192,7 @@ def serve(args):
             with open(path, "xb") as file:
                 file.write(document)
         except Exception as error:   # 1 ジョブの失敗で待ち受けを止めない
-            print(f"vprinter: PDF を書けません: {error}", file=sys.stderr)
+            print(f"x68print: PDF を書けません: {error}", file=sys.stderr)
             return
         print(path, flush=True)
 
@@ -200,10 +200,10 @@ def serve(args):
         directory.mkdir(parents=True, exist_ok=True)
         listener = socket.create_server((args.listen, args.port))
     except OSError as error:
-        raise SystemExit(f"vprinter: {error}")
+        raise SystemExit(f"x68print: {error}")
     with listener:
         server = Server(Printer(args.paper), write_job, args.idle, listener)
-        print(f"vprinter: {args.listen}:{args.port} で待ち受けます(Ctrl+C で終了)",
+        print(f"x68print: {args.listen}:{args.port} で待ち受けます(Ctrl+C で終了)",
               file=sys.stderr)
         _run_until_interrupt(server)
 

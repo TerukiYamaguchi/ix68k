@@ -66,7 +66,7 @@ def _bitmap(data, bytes_per_column):
 
 
 def _warn_stderr(message):
-    print(f"vprinter: {message}", file=sys.stderr)
+    print(f"x68print: {message}", file=sys.stderr)
 
 
 class Printer:
