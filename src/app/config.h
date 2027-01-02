@@ -20,6 +20,10 @@ typedef enum {
 #define X68K_WINDOW_ZOOM_X10_1_5 15
 #define X68K_WINDOW_ZOOM_X10_2   20
 
+/* -window-pos の各座標の範囲。SDL が「中央」などの指定に使う値を含まないようにする。 */
+#define X68K_WINDOW_POS_MIN (-32768)
+#define X68K_WINDOW_POS_MAX 32767
+
 /* 起動時に確定する設定。永続設定と CLI 専用のデバッグ設定をまとめて保持する。 */
 typedef struct {
     char rom_path[512], cgrom_path[512], sram_path[512];
@@ -41,6 +45,8 @@ typedef struct {
     int cpu_clock_mhz;
     int window_fullscreen;                /* 1=フルスクリーンで起動 */
     int window_zoom_x10;                  /* 画面の表示倍率を10倍した整数（10/15/20）。既定10 */
+    bool window_pos_specified;            /* -window-pos の指定あり。無ければ中央に置く */
+    int window_x, window_y;               /* ウィンドウの中身の左上（デスクトップ座標） */
     unsigned local_memory_mb;             /* 060turbo ローカルメモリ。0=off、16/32/64/128 */
     x68k_ram_init_t ram_init;             /* リセット・起動時のメインRAMの初期化（既定 off） */
     x68k_timing_profile_t timing_profile; /* series。accelerator 指定時は解決後に置換される */
@@ -84,6 +90,7 @@ typedef enum {
     X68K_CONFIG_ERROR_FILE_OPEN,
     X68K_CONFIG_ERROR_JOYSTICK_PAD,
     X68K_CONFIG_ERROR_WINDOW_SCALE,
+    X68K_CONFIG_ERROR_WINDOW_POS,
     X68K_CONFIG_ERROR_RAM_INIT,
     X68K_CONFIG_ERROR_RAM_SEED,
     X68K_CONFIG_ERROR_RAM_SEED_MODE, /* random 以外でシードを指定した */

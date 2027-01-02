@@ -16,6 +16,11 @@ static int g_host_x = 0, g_host_y = 0; /* MCP mouse_move の相対移動を積�
 #define X68K_KEY_SHIFT 0x70u /* KeyWitch.X マニュアル準拠のシフトキー物理コード */
 #define X68K_KEY_CTRL  0x71u /* KeyWitch.X マニュアル準拠のCTRLキー物理コード */
 
+void pal_set_initial_window_pos(int x, int y) {
+    (void)x;
+    (void)y;
+}
+
 int pal_init(const char *title, int w, int h) {
     (void)title;
     (void)w;

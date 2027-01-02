@@ -28,6 +28,8 @@ static int g_quit = 0;
 static int g_nmi_req = 0;
 static int g_power_sw_off_req = 0;
 static int g_fullscreen = 0;
+static int g_initial_pos_specified = 0;
+static int g_initial_x = 0, g_initial_y = 0;
 
 #ifdef __APPLE__
 /* macOS(Tahoe以降)は角丸半径が大きく、SDLのコンテンツ領域がウィンドウ矩形
@@ -62,6 +64,42 @@ int pal_menu_bar_height(void) {
 #endif
 }
 
+void pal_set_initial_window_pos(int x, int y) {
+    g_initial_x = x;
+    g_initial_y = y;
+    g_initial_pos_specified = 1;
+}
+
+/* 指定位置へ配置する。OS やウィンドウマネージャーが補正・無視した場合はログに残す。 */
+static void place_window(int x, int y) {
+    if (!SDL_SetWindowPosition(g_window, x, y)) {
+        pal_log("-window-pos: cannot set position (%s): %s\n", SDL_GetCurrentVideoDriver(),
+                SDL_GetError());
+        return;
+    }
+    /* 時間切れでも、下の実測との比較で分かる。 */
+    SDL_SyncWindow(g_window);
+#ifdef _WIN32
+    /* タイトルバーとメニューが画面の上に出ないように下げる。SDL は移動前の画面の DPI で枠を
+     * 計算するので、拡大率の違う画面へ移っても合うように、常にもう一度配置する。 */
+    SDL_Rect usable;
+    int top = 0;
+    if (SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(g_window), &usable) &&
+        SDL_GetWindowBordersSize(g_window, &top, NULL, NULL, NULL) && y - top < usable.y)
+        y = usable.y + top;
+    if (!SDL_SetWindowPosition(g_window, x, y)) {
+        pal_log("-window-pos: cannot set position (%s): %s\n", SDL_GetCurrentVideoDriver(),
+                SDL_GetError());
+        return;
+    }
+    SDL_SyncWindow(g_window);
+#endif
+    int actual_x, actual_y;
+    if (SDL_GetWindowPosition(g_window, &actual_x, &actual_y) &&
+        (actual_x != x || actual_y != y))
+        pal_log("-window-pos: requested %d,%d, placed at %d,%d\n", x, y, actual_x, actual_y);
+}
+
 int pal_init(const char *title, int w, int h) {
     /* macOSのGameController.framework(GCController、SDL_HINT_JOYSTICK_MFI)が
      * HID記述子非標準の安物パッドを「非対応」として無視しつつもデバイス自体は
@@ -74,6 +112,12 @@ int pal_init(const char *title, int w, int h) {
      * 生成されるが描画内容が表示されない問題の原因だった。
      * X11以外のバックエンドでは無視される。 */
     SDL_SetHint(SDL_HINT_VIDEO_X11_NODIRECTCOLOR, "1");
+#if !defined(__APPLE__) && !defined(_WIN32)
+    /* Wayland は通常のウィンドウの位置を指定できないので、指定があるときは XWayland を
+     * 優先する。環境変数 SDL_VIDEO_DRIVER があればそちらが使われる。 */
+    if (g_initial_pos_specified)
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11,wayland");
+#endif
     if (!SDL_Init(SDL_INIT_VIDEO))
         return -1;
     /* SDL_WINDOW_RESIZABLE: リサイズ可能にすることでmacOSの緑丸(拡大)ボタンを
@@ -81,7 +125,7 @@ int pal_init(const char *title, int w, int h) {
      * リサイズも同時に許可されるが、SDL_EVENT_WINDOW_RESIZEDでg_display_w/h
      * を追従させるので座標換算は破綻しない。
      * SDL3のSDL_CreateWindowは位置引数を取らないため、生成後に明示的に
-     * 中央配置する。 */
+     * 配置する。 */
     /* SDL_WINDOW_HIGH_PIXEL_DENSITY: CAMetalLayer.contentsScaleをRetinaの
      * 実スケールに合わせる。macOSでは、これを指定せずウィンドウの点サイズを
      * ネイティブ解像度のまま(x1ズーム)にすると、compositorがこのウィンドウを
@@ -90,7 +134,8 @@ int pal_init(const char *title, int w, int h) {
         SDL_CreateWindow(title, w, h, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!g_window)
         return -1;
-    SDL_SetWindowPosition(g_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+    if (!g_initial_pos_specified)
+        SDL_SetWindowPosition(g_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 #ifdef __APPLE__
     /* メニューバー（File/Machine/View/Tools。Cmd+Oでディスク選択ウィンドウ等）を
      * 構築する。NSApp/mainMenu が存在するこの時点
@@ -103,6 +148,9 @@ int pal_init(const char *title, int w, int h) {
      * 一度だけ呼ぶ。 */
     pal_win_install_menu(g_window);
 #endif
+    /* Windows はメニューを付けると中身が下がるので、指定位置への配置はメニューの後に行う。 */
+    if (g_initial_pos_specified)
+        place_window(g_initial_x, g_initial_y);
     g_renderer = SDL_CreateRenderer(g_window, NULL);
     if (!g_renderer)
         return -1;

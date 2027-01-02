@@ -1,5 +1,6 @@
 #include "app/config.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -126,6 +127,32 @@ static int parse_window_scale(const char *v, x68k_config_t *cfg) {
         }
     }
     return 0;
+}
+
+/* -window-pos の座標1つ（-?[0-9]+）を読み、*p を直後へ進める。 */
+static int parse_window_coord(const char **p, int *out) {
+    const char *digits = **p == '-' ? *p + 1 : *p;
+    /* strtol は先頭の空白と + も受け付けるので、先に弾く。 */
+    if (!isdigit((unsigned char)*digits))
+        return 0;
+    char *end;
+    long n = strtol(*p, &end, 10);
+    if (n < X68K_WINDOW_POS_MIN || n > X68K_WINDOW_POS_MAX)
+        return 0;
+    *out = (int)n;
+    *p = end;
+    return 1;
+}
+
+/* -window-pos: "X,Y"。不正なら cfg を変えない。 */
+static int parse_window_pos(const char *v, x68k_config_t *cfg) {
+    int x, y;
+    if (!parse_window_coord(&v, &x) || *v++ != ',' || !parse_window_coord(&v, &y) || *v != '\0')
+        return 0;
+    cfg->window_x = x;
+    cfg->window_y = y;
+    cfg->window_pos_specified = true;
+    return 1;
 }
 
 /* joy1/joy2: 0（自動）または 1..JOYSTICK_PAD_MAX。 */
@@ -671,6 +698,11 @@ static int parse_cli(int argc, char *argv[], x68k_config_t *cfg, x68k_cli_option
                 set_error(error, X68K_CONFIG_ERROR_WINDOW_SCALE, "-window-scale",
                           i < argc ? argv[i] : "");
         }
+        else if (strcmp(argv[i], "-window-pos") == 0) {
+            if (++i >= argc || !parse_window_pos(argv[i], cfg))
+                set_error(error, X68K_CONFIG_ERROR_WINDOW_POS, "-window-pos",
+                          i < argc ? argv[i] : "");
+        }
         else if (strcmp(argv[i], "-cpu-clock") == 0) {
             if (++i >= argc || !parse_cpu_clock(argv[i], &cfg->cpu_clock_mhz))
                 set_error(error, X68K_CONFIG_ERROR_CPU_CLOCK, "-cpu-clock",
@@ -791,6 +823,8 @@ const char *x68k_config_usage(void) {
            "  -series <機種>      機種シリーズ（既定: x68000）。バス wait の表を選ぶ\n"
            "  -accelerator <名前> X68030 専用 CPU アクセラレータ（既定: none）\n"
            "  -window-scale <倍率> 画面の大きさ: 1 | 1.5 | 2 | fullscreen（既定: 1）\n"
+           "  -window-pos <X,Y>   起動時のウィンドウ位置（既定: 中央）。中身の左上の"
+           "デスクトップ座標\n"
            "  -bus-timing <on|off> off でバス wait なし（計測・デバッグ専用。既定: on）\n"
            "  -ram-init <モード>  リセット・起動のたびにメインRAMを埋める（試験用）:\n"
            "                      off | zero | random（既定: off）\n"
@@ -965,6 +999,9 @@ void x68k_config_format_error(const x68k_config_error_t *error, char *buf, size_
     } else if (error->code == X68K_CONFIG_ERROR_WINDOW_SCALE) {
         snprintf(buf, size, "%s の指定値が不正です: %s（1、1.5、2、fullscreen のいずれか）",
                  error->key, error->value);
+    } else if (error->code == X68K_CONFIG_ERROR_WINDOW_POS) {
+        snprintf(buf, size, "%s の指定値が不正です: %s（X,Y の形式。各値は %d〜%d の整数）",
+                 error->key, error->value, X68K_WINDOW_POS_MIN, X68K_WINDOW_POS_MAX);
     } else if (error->code == X68K_CONFIG_ERROR_PRINTER) {
         snprintf(buf, size, "%s の指定がないか、長すぎます: %s", error->key, error->value);
     } else if (error->code == X68K_CONFIG_ERROR_JOYSTICK_PAD) {

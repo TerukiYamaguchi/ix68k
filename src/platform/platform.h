@@ -13,6 +13,12 @@
  *   platform_null.c  — ヘッドレス（CI / ユニットテスト用）
  */
 
+/*
+ * ウィンドウの初期位置（SDL のクライアント領域の左上、デスクトップ座標）を指定する。
+ * pal_init() より前に呼ぶ。呼ばなければ中央に置く。ヘッドレスは何もしない。
+ */
+void pal_set_initial_window_pos(int x, int y);
+
 /* ウィンドウ初期化。失敗時は -1 を返す */
 int pal_init(const char *title, int w, int h);
 void pal_quit(void);

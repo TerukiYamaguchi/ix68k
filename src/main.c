@@ -461,6 +461,8 @@ int main(int argc, char *argv[]) {
 #endif
 
     pal_log("ix68k %s\n", X68K_VERSION_STRING);
+    if (cfg.window_pos_specified)
+        pal_set_initial_window_pos(cfg.window_x, cfg.window_y);
     if (pal_init(window_title, display_w, display_h) < 0) {
         pal_log("pal_init failed\n");
         return 1;

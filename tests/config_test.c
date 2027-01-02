@@ -236,6 +236,29 @@ int main(void) {
     assert(cfg.window_fullscreen == 1 && cfg.window_zoom_x10 == 10);
     assert(remove("window_scale_config_test.cfg") == 0);
 
+    /* -window-pos: 既定は未指定。X,Y の形式で範囲内の整数だけを受け付ける。 */
+    char *pos_argv[] = {"x68000", "-no-config", "-window-pos", "-32768,32767"};
+    assert(load_config(4, pos_argv, &cfg, &opt) == 0);
+    assert(cfg.window_pos_specified && cfg.window_x == -32768 && cfg.window_y == 32767);
+    char *pos_none_argv[] = {"x68000", "-no-config"};
+    assert(load_config(2, pos_none_argv, &cfg, &opt) == 0);
+    assert(!cfg.window_pos_specified);
+    static char *const bad_positions[] = {
+        "32768,0", "0,-32769", "1, 2",  " 1,2", "+1,2", "1,",
+        ",2",      "1",        "1,2,3", "-,1",  "a,1",  "99999999999999999999,0",
+        ""};
+    for (size_t i = 0; i < sizeof(bad_positions) / sizeof(bad_positions[0]); i++) {
+        char *bad_argv[] = {"x68000", "-no-config", "-window-pos", bad_positions[i]};
+        x68k_config_error_t error;
+        assert(x68k_config_load_from_args(4, bad_argv, &cfg, &opt, &error) != 0);
+        assert(error.code == X68K_CONFIG_ERROR_WINDOW_POS);
+        assert(!cfg.window_pos_specified);
+    }
+    char *pos_missing_argv[] = {"x68000", "-no-config", "-window-pos"};
+    x68k_config_error_t pos_error;
+    assert(x68k_config_load_from_args(3, pos_missing_argv, &cfg, &opt, &pos_error) != 0);
+    assert(pos_error.code == X68K_CONFIG_ERROR_WINDOW_POS);
+
     /* joy1/joy2: 既定は0（自動）。.cfg で列挙番号を指定でき、範囲外・非数は設定エラー。 */
     assert(cfg.joystick_pad[0] == 0 && cfg.joystick_pad[1] == 0);
     FILE *joy_pad_file = fopen("joystick_pad_config_test.cfg", "w");
